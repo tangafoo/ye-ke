@@ -20,8 +20,37 @@ The three feed each other: the law engine tells you where you stand, live is
 what you do when it's happening, the ledger is what remains — a public record
 that makes the next stop different.
 
+Underneath all three: **photos**. A place's record is mostly what it looked
+like — street coverage we host, and pictures citizens take of their own spots.
+For a graffiti writer YeKe doubles as a journal of their walls; for everyone
+else it's proof of how a place changed.
+
 > This file is the intended design. Read this first, then build one phase at a
 > time. Do NOT boil the ocean.
+
+## Working modes (CR / CE / DE)
+
+The author prefixes a request with a mode. Honour it; don't drift into another.
+
+- **CR — code reference.** Research only, **no code written**. Don't stop at the
+  vendor's latest docs page: also find the **packages / libraries that actually
+  implement the feature** and read their source on GitHub — implementation, tests,
+  issues — plus real forum and discussion threads where people hit the edge cases.
+  Working code and bug reports beat documentation prose. **Hard cap: 5 web
+  searches per CR**, so plan the queries holistically; direct docs/GitHub fetches
+  don't count against it. Come back with versions, links, and gotchas.
+- **CE — code example.** The author writes the code. Give the implementation I
+  would have written, split into numbered, digestible steps — never one wall of
+  code — each step with a one-line what/why. Do not touch the repo.
+- **DE — domain expansion.** CR first (same 5-search cap), then write the feature
+  into the codebase myself, following how this repo already writes code: naming,
+  file placement, comment density, error style, tests, `DE_LEDGER.md` entry.
+
+No mode given → general knowledge; say so when something is version-sensitive
+instead of guessing.
+
+Prefer short replies by default — roughly half of a typical verbose answer.
+Expand only when asked.
 
 ## Why this exists
 
@@ -257,6 +286,58 @@ streaming here" to the whole world — nearby pings only, radius tuned;
 consider delayed pin precision; retention and takedown policy decided before
 launch, not after the first subpoena. The camera FAB's existing
 urgent-mode/livestream stubs in the app shell are the entry point.
+
+## Photos (street coverage + the citizen's own journal)
+
+Two kinds of photo on one map, and they never swap standing:
+
+- **Street coverage** — Mapillary runs we copy into R2 (CC BY-SA, credited).
+  Answers "what is actually here" for anyone who scans the area.
+- **Citizen uploads** — a user photographs a wall or a spot and pins it. That
+  photo becomes the newest record of that place: the next person to scan it sees
+  it. The same photo stays in that user's own album, so YeKe doubles as a
+  **journal of their spots** — where they painted, when, what it looked like.
+
+Rules:
+
+- **Uploading is optional, always.** The app is complete without it. Someone who
+  never uploads simply never adds to the map.
+- **Upload is the point.** A photo taken in Ye Ke is a contribution to the map,
+  not a picture in the phone's camera roll — nothing is written to the device
+  gallery. The bytes stay in app storage from the moment of capture and upload as
+  a queued, retried job with an idempotency key, so a dead signal never loses it.
+  It arrives already saved to the user's own profile; they can unsave it later.
+- **Saved is not downloaded.** Saving a photo (TikTok-style bookmark) writes a
+  server-side row — a `user_saves` join keyed by `(user_id, photo_id)` — and
+  nothing else. Reinstall, restore identity, and the saved list comes back from
+  the DB; the bytes re-download when opened. A boolean on the photo row is wrong:
+  one photo is saved by many users.
+- **Local files are cache.** Own uploads and saved photos may be cached on device
+  for speed, and are always evictable. Deleting the app loses only cache.
+- **Anonymity is structural, permanence is not.** Until an account is linked,
+  uploads and saves hang off an anonymous id; wipe the app and that id is gone.
+  Anything that must survive a reinstall requires linking.
+- **Credit is a column.** Uploads carry `creator_user_id`; the display name is
+  derived from it, never stored twice on the photo.
+
+## Accounts (linking, not signing up)
+
+Identity is anonymous-first and already exists server-side: a `yk_` bearer token
+and one `users` row, minted on first launch. "Create an account" means **linking
+that row to a way back in** — never a login wall.
+
+- Nothing requires an account. Law answers, scans, saving and local albums all
+  work unidentified.
+- **MVP: handle + password only.** argon2id hash, no email, no reset, no recovery
+  codes, no passkeys, no Google/Apple. Those are v2, bolted onto the same
+  `user_id` without migrating content.
+- **No reset path exists, by decision.** A forgotten password loses the account
+  and everything attached to it; support cannot restore it because only a hash is
+  stored. Signup says this plainly, once.
+- Sessions become many-per-user (`user_sessions`), because a second device needs
+  a second live token — `users.token_hash` retires.
+- The nudge is quiet: one line above Saved ("make an account to keep this"),
+  never a modal.
 
 ## Architecture
 
