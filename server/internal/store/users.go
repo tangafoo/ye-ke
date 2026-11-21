@@ -6,34 +6,70 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// CreateAnonymousUser inserts a fresh anonymous user owning the given token
-// hash and returns its id. The caller generates the token and hashes it —
-// only the hash ever crosses this boundary or touches disk.
-func (s *Store) CreateAnonymousUser(ctx context.Context, tokenHash string) (string, error) {
+var (
+	ErrHandleTaken   = errors.New("handle taken")
+	ErrAlreadyLinked = errors.New("already linked")
+)
+
+// CreateAnonymousUser inserts a fresh anonymous user and its first session
+// together. A user without a session is unusable and a session without a user
+// is invalid, so they commit or fail as one.
+func (s *Store) CreateAnonymousUser(ctx context.Context, tokenHash, anonName, device string) (string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("[troubling connecting db] begin anonymous user creation: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
 	var id string
-	if err := s.pool.QueryRow(ctx,
-		`INSERT INTO users (token_hash) VALUES ($1) RETURNING id;`,
-		tokenHash).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx,
+		`INSERT INTO users (anon_name) VALUES ($1) RETURNING id;`,
+		anonName).Scan(&id); err != nil {
 		return "", fmt.Errorf("create anonymous user: %w", err)
 	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO user_sessions (user_id, token_hash, device) VALUES ($1, $2, $3);`, id, tokenHash, device); err != nil {
+		return "", fmt.Errorf("create first session: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("commit anonymous user: %w", err)
+	}
+
 	return id, nil
 }
 
-// UserForToken resolves a token hash to a user id, stamping last_seen on the
-// way through. An unknown token returns "" with no error — identity is
-// optional on every request, so a stale token must never fail a call.
-func (s *Store) UserForToken(ctx context.Context, tokenHash string) (string, error) {
-	var id string
-	err := s.pool.QueryRow(ctx,
-		`UPDATE users SET last_seen = now() WHERE token_hash = $1 RETURNING id;`,
-		tokenHash).Scan(&id)
+// LinkAccount attaches a handle + password to an existing anonymous row. Guarded
+// on handle = ” so a stale client cannot silently swap someone's handle.
+func (s *Store) LinkAccount(ctx context.Context, userID, handle, passwordHash string) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE users SET handle = lower($1), password_hash = $2, kind = 'registered'
+		WHERE id = $3 AND handle = '';`, handle, passwordHash, userID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrHandleTaken
+		}
+		return fmt.Errorf("link anon to account: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrAlreadyLinked
+	}
+
+	return nil
+}
+
+func (s *Store) Credentials(ctx context.Context, handle string) (userID, passwordHash string, err error) {
+	err = s.pool.QueryRow(ctx,
+		`SELECT id, password_hash FROM users WHERE handle = lower($1) AND handle <> '';`, handle).Scan(&userID, &passwordHash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("resolve token: %w", err)
+		return "", "", fmt.Errorf("credentials: %w", err)
 	}
-	return id, nil
+
+	return userID, passwordHash, nil
 }
