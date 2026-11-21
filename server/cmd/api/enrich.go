@@ -34,7 +34,8 @@ var noOGHosts = []string{"facebook.com", "fb.com", "instagram.com", "x.com", "tw
 //  2. copy that photo into R2 as a small JPEG thumbnail, credited to the
 //     outlet, so cards never depend on someone else's server.
 //
-// Scans never wait on it: photos show up on the next look at that spot.
+// It only runs when a scan's sweep found new articles. Scans never wait on
+// it: photos show up on the next look at that spot.
 func (s *byakuganServer) kickEnrich() {
 	if !s.enriching.CompareAndSwap(false, true) {
 		return

@@ -179,7 +179,6 @@ func main() {
 	if srv.mapillary == nil {
 		log.Println("MAPILLARY_TOKEN not set: no new street photos will be fetched")
 	}
-	srv.kickEnrich() // finish any articles left without photos from a previous run
 
 	mux.HandleFunc("POST /ask", srv.handleAsk)
 	mux.HandleFunc("POST /users/anonymous", srv.handleAnonymousUser)

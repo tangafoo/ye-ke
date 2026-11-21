@@ -2,6 +2,26 @@
 
 Everything Claude wrote into the repo (DE). Newest first. File → what it does.
 
+## 2026-11-11 · Mapillary runs + POI split tests
+
+| File | Feature |
+|---|---|
+| `server/internal/osm/overpass_test.go` | Tests: cop scans (`Around`) skip POIs, street cells (`InBox`) fetch them |
+| `server/internal/mapillary/sequences_test.go` | Tests: tiles a box touches, runs merged across tiles, box cut, walk flag, token kept out of errors |
+
+## 2026-11-10 · Geohash + Overpass tests
+
+| File | Feature |
+|---|---|
+| `server/internal/scan/geohash_test.go` | Tests for `CellBounds` + `CellsCovering` |
+| `server/internal/osm/overpass_test.go` | Tests: query filters, POI/feature/area split, mirror failover, `poiKind` |
+
+## 2026-11-10 · Enrich only on scans
+
+| File | Feature |
+|---|---|
+| `server/cmd/api/main.go` | Removed the run-on-server-start; only scans start enrichment |
+
 ## 2026-11-10 · Scan: photos
 
 | File | Feature |

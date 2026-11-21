@@ -39,7 +39,7 @@ type Client struct {
 
 func New() *Client {
 	return &Client{
-		http:      &http.Client{Timeout: 40 * time.Second},
+		http:      &http.Client{Timeout: 120 * time.Second},
 		endpoints: mirrors,
 		userAgent: defaultUserAgent,
 	}
@@ -53,12 +53,15 @@ func (e errRetryable) Error() string { return e.err.Error() }
 // Element is one OSM node, way or relation. Ways and relations come back with a
 // Center instead of their own Lat/Lon (we ask for "out center").
 type Element struct {
-	Type   string            `json:"type"` // node | way | relation | area
-	ID     int64             `json:"id"`
-	Lat    float64           `json:"lat"`
-	Lon    float64           `json:"lon"`
-	Center *LatLon           `json:"center"`
-	Tags   map[string]string `json:"tags"`
+	Type     string            `json:"type"` // node | way | relation | area
+	ID       int64             `json:"id"`
+	Lat      float64           `json:"lat"`
+	Lon      float64           `json:"lon"`
+	Center   *LatLon           `json:"center"`
+	Tags     map[string]string `json:"tags"`
+	Geometry *struct {
+		Coordinates []float64 `json:"coordinates"`
+	} `json:"geometry"`
 }
 
 type LatLon struct {
@@ -83,6 +86,12 @@ func (e Element) Key() string { return fmt.Sprintf("%s/%d", e.Type, e.ID) }
 type Around struct {
 	Features []Element // police, named amenities/landmarks, named roads, neighbourhoods
 	Areas    []Area    // containing admin areas, most local first
+	POIs     []POI     `json:"-"`
+}
+
+type POI struct {
+	Lat, Lon float64
+	Kind     string
 }
 
 // Area is an admin boundary containing the point. Level follows OSM
@@ -95,21 +104,42 @@ type Area struct {
 // Around returns what's within radiusM of the point, plus the admin areas the
 // point is inside. One request.
 func (c *Client) Around(ctx context.Context, lat, lng float64, radiusM int) (Around, error) {
-	at := fmt.Sprintf("(around:%d,%.6f,%.6f)", radiusM, lat, lng)
-	q := fmt.Sprintf(`[out:json][timeout:30];
+	return c.fetch(ctx, fmt.Sprintf("(around:%d,%.6f,%.6f)", radiusM, lat, lng), lat, lng, false)
+}
+
+func (c *Client) InBox(ctx context.Context, minLat, minLng, maxLat, maxLng, cLat, cLng float64) (Around, error) {
+	return c.fetch(ctx, fmt.Sprintf("(%.6f,%.6f,%.6f,%.6f)", minLat, minLng, maxLat, maxLng), cLat, cLng, true)
+}
+
+func (c *Client) fetch(ctx context.Context, filter string, lat, lng float64, withPOIs bool) (Around, error) {
+	pois := ""
+	if withPOIs {
+		pois = fmt.Sprintf(`(
+nwr["shop"]%[1]s;
+nwr["amenity"~"^(restaurant|cafe|bar|pub|food_court|nightclub|biergarten)$"]%[1]s;
+nwr["tourism"="artwork"]["artwork_type"~"^(graffiti|mural)$"]%[1]s;
+)->.p;
+(.p; - .f;)->.p;
+.p;
+convert poi ::id=id(), ::geom=center(geom()), amenity=t["amenity"], shop=t["shop"],
+club=t["club"], tourism=t["tourism"], artwork_type=t["artwork_type"];
+out geom qt;
+`, filter)
+	}
+
+	q := fmt.Sprintf(`[out:json][timeout:90];
 (
   nwr["amenity"="police"]%[1]s;
   nwr["name"]["amenity"~"^(marketplace|bus_station|place_of_worship|school|college|university|hospital|nightclub|bar|pub|cinema|townhall|courthouse|prison|community_centre|fuel|food_court|casino)$"]%[1]s;
   nwr["name"]["tourism"~"^(attraction|museum|viewpoint)$"]%[1]s;
-  nwr["name"]["shop"="mall"]%[1]s;
   nwr["name"]["railway"="station"]%[1]s;
   way["highway"]["name"]%[1]s;
   nwr["place"~"^(neighbourhood|suburb|quarter|village|hamlet)$"]["name"]%[1]s;
 )->.f;
 .f out center tags qt;
-is_in(%.6f,%.6f)->.a;
+%[2]sis_in(%.6f,%.6f)->.a;
 area.a["admin_level"~"^[4-8]$"]["name"];
-out tags;`, at, lat, lng)
+out tags;`, filter, pois, lat, lng)
 
 	var (
 		elements []Element
@@ -133,6 +163,16 @@ out tags;`, at, lat, lng)
 
 	var out Around
 	for _, e := range body.Elements {
+		if e.Type == "poi" {
+			if e.Geometry != nil && len(e.Geometry.Coordinates) == 2 {
+				out.POIs = append(out.POIs, POI{
+					Lat:  e.Geometry.Coordinates[1],
+					Lon:  e.Geometry.Coordinates[0],
+					Kind: poiKind(e.Tags),
+				})
+			}
+			continue
+		}
 		if e.Type == "area" {
 			n := e.Tags["name"]
 			lvl, err := strconv.Atoi(e.Tags["admin_level"])
@@ -147,6 +187,17 @@ out tags;`, at, lat, lng)
 	// higher admin_level = more local (8 town … 4 state); most local first
 	sort.SliceStable(out.Areas, func(i, j int) bool { return out.Areas[i].Level > out.Areas[j].Level })
 	return out, nil
+}
+
+func poiKind(t map[string]string) string {
+	switch {
+	case t["tourism"] == "artwork":
+		return "art:" + t["artwork_type"]
+	case t["amenity"] != "":
+		return t["amenity"]
+	default:
+		return "shop:" + t["shop"]
+	}
 }
 
 func (c *Client) query(ctx context.Context, endpoint, q string) ([]Element, error) {

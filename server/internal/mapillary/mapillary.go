@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	tilesURL = "https://tiles.mapillary.com/maps/vtp/mly1_public/2"
 	graphURL = "https://graph.mapillary.com"
 	fields   = "id,thumb_256_url,thumb_1024_url,captured_at,compass_angle,geometry,is_pano,sequence,creator,quality_score,camera_type"
 	maxBody  = 8 << 20
@@ -28,9 +29,10 @@ const (
 var ErrNoToken = errors.New("[mapillary] no access token")
 
 type Client struct {
-	token   string
-	http    *http.Client
-	baseURL string
+	token    string
+	http     *http.Client
+	baseURL  string
+	tilesURL string
 }
 
 // New returns nil when token is empty, so callers can treat Mapillary as off.
@@ -38,7 +40,7 @@ func New(token string) *Client {
 	if strings.TrimSpace(token) == "" {
 		return nil
 	}
-	return &Client{token: token, http: &http.Client{Timeout: 20 * time.Second}, baseURL: graphURL}
+	return &Client{token: token, http: &http.Client{Timeout: 20 * time.Second}, baseURL: graphURL, tilesURL: tilesURL}
 }
 
 type Image struct {
