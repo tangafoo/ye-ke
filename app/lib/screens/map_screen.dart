@@ -31,13 +31,12 @@ enum _City {
 }
 
 enum _PanelTab {
-  copStories(asset: 'assets/images/mantis-cop.webp'),
-  emitters(asset: 'assets/images/climate-corpo.webp'),
-  houseboat(icon: Icons.houseboat);
+  copStories('assets/images/mantis-cop.webp'),
+  emitters('assets/images/climate-corpo.webp'),
+  houseboat('assets/images/streets.webp');
 
-  const _PanelTab({this.icon, this.asset});
-  final IconData? icon;
-  final String? asset;
+  const _PanelTab(this.asset);
+  final String asset;
 }
 
 class MapScreen extends StatefulWidget {
@@ -265,9 +264,12 @@ class _MapScreenState extends State<MapScreen>
 
   var _rangeControlsOpened = false;
   var _tab = _PanelTab.copStories;
+  static const _shownTabs = [_PanelTab.copStories];
+  static const _tabSlots = 3;
 
   Widget _tabButton(_PanelTab tab) {
     return Expanded(
+      flex: _tabSlots ~/ _shownTabs.length,
       child: GestureDetector(
         onTap: () => setState(() => _tab = tab),
         child: Container(
@@ -277,14 +279,12 @@ class _MapScreenState extends State<MapScreen>
             color: _tab == tab ? YeKe.bg1 : YeKe.scaley,
             border: BoxBorder.fromLTRB(bottom: BorderSide(color: YeKe.night)),
           ),
-          child: tab.asset != null
-              ? AnimatedPadding(
-                  curve: Curves.easeOutExpo,
-                  duration: const Duration(milliseconds: 200),
-                  padding: EdgeInsets.all(_tab == tab ? 8 : 12),
-                  child: Image.asset(tab.asset!, width: 42, height: 42),
-                )
-              : Icon(tab.icon, color: YeKe.paper, size: 42),
+          child: AnimatedPadding(
+            curve: Curves.easeOutExpo,
+            duration: const Duration(milliseconds: 200),
+            padding: EdgeInsets.all(_tab == tab ? 8 : 12),
+            child: Image.asset(tab.asset!, width: 42, height: 42),
+          ),
         ),
       ),
     );
@@ -316,6 +316,32 @@ class _MapScreenState extends State<MapScreen>
     if (!fits) _animatedMove(point, cam.zoom);
 
     setState(() => _tapped = point);
+  }
+
+  void _showIncidents(List<Map<String, dynamic>> incidents) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: YeKe.white,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.5,
+        minChildSize: 0.25,
+        maxChildSize: 0.9,
+        builder: (_, scroll) => incidents.isEmpty
+            ? const Center(child: Text('No cop stories here yet'))
+            : ListView.builder(
+                controller: scroll,
+                itemCount: incidents.length,
+                itemBuilder: (_, i) => Card(
+                  child: ListTile(
+                    title: Text(incidents[i]['title'] as String? ?? ''),
+                  ),
+                ),
+              ),
+      ),
+    );
   }
 
   Future<void> _onMapAction(_MapAction action) async {
@@ -373,6 +399,9 @@ class _MapScreenState extends State<MapScreen>
               '  police ${(p['distance_m'] as num).round()}m ${p['title']}',
             );
           }
+
+          if (!mounted) return;
+          _showIncidents(incidents.cast<Map<String, dynamic>>());
         } catch (e) {
           debugPrint('[scan] failed: $e');
         }
@@ -401,11 +430,11 @@ class _MapScreenState extends State<MapScreen>
                         children: [
                           if (_rangeControlsOpened)
                             Expanded(
-                              flex: 3,
+                              flex: _tabSlots,
                               child: Text('Range', textAlign: TextAlign.center),
                             )
                           else
-                            for (final tab in _PanelTab.values) _tabButton(tab),
+                            for (final tab in _shownTabs) _tabButton(tab),
 
                           Expanded(
                             key: const ValueKey('radar-settings'),
@@ -477,8 +506,12 @@ class _MapScreenState extends State<MapScreen>
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 250),
                                   child: switch (_tab) {
-                                    _PanelTab.copStories => const RadarView(
+                                    _PanelTab.copStories => RadarView(
                                       key: ValueKey(_PanelTab.copStories),
+                                      dotColor: YeKe.glow,
+                                      gridColor: YeKe.paint.withValues(
+                                        alpha: 0.8,
+                                      ),
                                     ),
                                     _PanelTab.emitters => DecoratedBox(
                                       key: const ValueKey(_PanelTab.emitters),
@@ -486,16 +519,25 @@ class _MapScreenState extends State<MapScreen>
                                         color: const Color(0xFF071C21),
                                         borderRadius: BorderRadius.circular(16),
                                       ),
-                                      child: const RadarView(
-                                        gridColor: YeKe.oddish,
+                                      child: RadarView(
+                                        gridColor: YeKe.oddish.withValues(
+                                          alpha: 0.7,
+                                        ),
                                         sweepColor: YeKe.stand,
                                       ),
                                     ),
-                                    _PanelTab.houseboat => const Center(
+                                    _PanelTab.houseboat => DecoratedBox(
                                       key: ValueKey(_PanelTab.houseboat),
-                                      child: Text(
-                                        'Houseboat',
-                                        style: TextStyle(color: YeKe.paper),
+                                      decoration: BoxDecoration(
+                                        color: YeKe.bg1,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: RadarView(
+                                        gridColor: YeKe.stand.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                        sweepColor: YeKe.rotom,
+                                        dotColor: YeKe.door,
                                       ),
                                     ),
                                   },
