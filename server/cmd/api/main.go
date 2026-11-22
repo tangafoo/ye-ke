@@ -91,7 +91,7 @@ func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Device")
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -187,6 +187,12 @@ func main() {
 	mux.HandleFunc("GET /scan", srv.handleScan)
 	mux.HandleFunc("GET /scan/preview", srv.handleScanPreview)
 	mux.HandleFunc("POST /transcribe", srv.handleTranscribe)
+
+	// Account stuff
+	mux.HandleFunc("GET /me", srv.handleMe)
+	mux.HandleFunc("POST /me/link-account", srv.handleLink)
+	mux.HandleFunc("POST /auth/login", srv.handleLogin)
+	mux.HandleFunc("POST /auth/logout", srv.handleLogout)
 
 	fmt.Println("Server is running on http://localhost:8080")
 	log.Fatal(server.ListenAndServe())
