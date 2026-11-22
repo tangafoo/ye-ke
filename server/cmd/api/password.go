@@ -34,8 +34,8 @@ func hashPassword(pw string) (string, error) {
 		argon2.Version, argonMemory, argonTime, argonThreads, base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
-func verifyPassword(pw, encoded string) bool {
-	parts := strings.Split(encoded, "$")
+func verifyPassword(pw, encodedPw string) bool {
+	parts := strings.Split(encodedPw, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
 		return false
 	}
