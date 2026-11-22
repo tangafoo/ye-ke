@@ -1,0 +1,22 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "policies": [
+    {
+      "action": "tool.use",
+      "resource": "shell:git commit *",
+      "effect": "deny",
+    },
+    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git reset *", "effect": "deny" },
+    {
+      "action": "tool.use",
+      "resource": "shell:git rebase *",
+      "effect": "deny",
+    },
+    {
+      "action": "tool.use",
+      "resource": "shell:git checkout *",
+      "effect": "deny",
+    },
+  ],
+}
