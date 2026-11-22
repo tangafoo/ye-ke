@@ -55,14 +55,9 @@ func (s *byakuganServer) handleAnonymousUser(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "token creation failed", http.StatusServiceUnavailable)
 		return
 	}
-
-	device := r.Header.Get("X-Device")
-	if device == "" {
-		device = "unknown"
-	}
 	name := namegen.TwoWords()
 
-	id, err := s.store.CreateAnonymousUser(r.Context(), hash, name, device)
+	id, err := s.store.CreateAnonymousUser(r.Context(), hash, name, deviceOf(r))
 	if err != nil {
 		log.Printf("[users] create failed: %v", err)
 		http.Error(w, "failure in [create user] step", http.StatusServiceUnavailable)
@@ -74,9 +69,8 @@ func (s *byakuganServer) handleAnonymousUser(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *byakuganServer) handleMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := s.userIsRegistered(w, r)
+	userID, ok := s.userHasSession(w, r)
 	if !ok {
-		http.Error(w, "no user found - are you sure you're logged on?", http.StatusServiceUnavailable)
 		return
 	}
 
@@ -85,14 +79,14 @@ func (s *byakuganServer) handleMe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "couldn't load your profile. please try again later", http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(profile)
 }
 
 func (s *byakuganServer) handleLink(w http.ResponseWriter, r *http.Request) {
-	userID, ok := s.userIsRegistered(w, r)
+	userID, ok := s.userHasSession(w, r)
 	if !ok {
-		http.Error(w, "no user found - are you sure you're logged on?", http.StatusServiceUnavailable)
 		return
 	}
 
@@ -103,12 +97,12 @@ func (s *byakuganServer) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	handle := strings.ToLower(strings.TrimSpace(req.Handle))
-	if !handleRE.MatchString(handle) {
+	if !validateHandle(handle) {
 		http.Error(w, "handle must be 3-20 characters. Letters, numbers, or special characters ('.', '_', '-')", http.StatusBadRequest)
 		return
 	}
 	if len(req.Password) < 6 || len(req.Password) > 101 {
-		http.Error(w, "Password must be between length 8 to 101. Might be too long or short atm.", http.StatusBadRequest)
+		http.Error(w, "Password must be between length 6 to 101. Might be too long or short atm.", http.StatusBadRequest)
 		return
 	}
 
@@ -156,7 +150,7 @@ func (s *byakuganServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "token creation failed", http.StatusServiceUnavailable)
 		return
 	}
-	if err := s.store.CreateSession(r.Context(), id, hash, r.Header.Get("X-Device")); err != nil {
+	if err := s.store.CreateSession(r.Context(), id, hash, deviceOf(r)); err != nil {
 		http.Error(w, "could not create a user session", http.StatusServiceUnavailable)
 		return
 	}
@@ -184,8 +178,8 @@ func (s *byakuganServer) handleLogout(w http.ResponseWriter, r *http.Request) {
 // Anonymous-first means every failure mode — no header, unknown token, DB
 // hiccup — returns "" and the request proceeds unidentified.
 func (s *byakuganServer) userID(r *http.Request) string {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
+	token := bearer(r)
+	if token == "" {
 		return ""
 	}
 

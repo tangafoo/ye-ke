@@ -12,10 +12,17 @@ import (
 	"byakugan/internal/store"
 )
 
-var handleRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*([a-z0-9_-]+)?$`)
+var userHandleRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)?$`)
 
-func handleLengthCorrect(s string) bool {
-	return len(s) >= 3 && len(s) <= 20 && handleRE.MatchString(s)
+func validateHandle(s string) bool {
+	return len(s) >= 3 && len(s) <= 20 && userHandleRE.MatchString(s)
+}
+
+func deviceOf(r *http.Request) string {
+	if d := r.Header.Get("X-Device"); d != "" {
+		return d
+	}
+	return "unknown"
 }
 
 func bearer(r *http.Request) string {
@@ -26,10 +33,10 @@ func bearer(r *http.Request) string {
 	return t
 }
 
-func (s *byakuganServer) userIsRegistered(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (s *byakuganServer) userHasSession(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id := s.userID(r)
 	if id == "" {
-		http.Error(w, "sign in to your account", http.StatusUnauthorized)
+		http.Error(w, "no user found - are you sure you're logged on?", http.StatusUnauthorized)
 		return "", false
 	}
 	return id, true
