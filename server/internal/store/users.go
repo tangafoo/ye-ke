@@ -10,9 +10,27 @@ import (
 )
 
 var (
-	ErrHandleTaken   = errors.New("handle taken")
-	ErrAlreadyLinked = errors.New("already linked")
+	ErrHandleTaken = errors.New("handle taken")
+	ErrNoEffect    = errors.New("already linked or userID doesnt exist")
 )
+
+type Profile struct {
+	ID       string `json:"id"`
+	Handle   string `json:"handle"`
+	AnonName string `json:"anon_name"`
+	Kind     string `json:"kind"`
+	IsAdmin  bool   `json:"is_admin"`
+}
+
+func (s *Store) Profile(ctx context.Context, userID string) (Profile, error) {
+	var p Profile
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, handle, anon_name, kind, is_admin FROM users WHERE id = $1;`, userID).Scan(&p.ID, &p.Handle, &p.AnonName, &p.Kind, &p.IsAdmin)
+	if err != nil {
+		return Profile{}, fmt.Errorf("profile: %w", err)
+	}
+	return p, nil
+}
 
 // CreateAnonymousUser inserts a fresh anonymous user and its first session
 // together. A user without a session is unusable and a session without a user
@@ -52,10 +70,10 @@ func (s *Store) LinkAccount(ctx context.Context, userID, handle, passwordHash st
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return ErrHandleTaken
 		}
-		return fmt.Errorf("link anon to account: %w", err)
+		return fmt.Errorf("making account for anon: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrAlreadyLinked
+		return ErrNoEffect
 	}
 
 	return nil
