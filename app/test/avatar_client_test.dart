@@ -7,28 +7,61 @@ import 'package:http/testing.dart';
 
 void main() {
   group('load', () {
-    test('a first-time account has no avatar', () async {
+    test('a first-time account shows its minted anon name', () async {
       final client = MockClient(
-        (_) async =>
-            http.Response(jsonEncode({'id': 'u1', 'avatar_url': ''}), 200),
+        (_) async => http.Response(
+          jsonEncode({
+            'id': 'u1',
+            'handle': '',
+            'anon_name': 'dark-lizard',
+            'avatar_url': '',
+          }),
+          200,
+        ),
       );
       final avatars = AvatarClient(baseUrl: 'http://api.test', client: client);
 
-      expect(await avatars.load('yk_secret'), isNull);
+      final profile = await avatars.load('yk_secret');
+      expect(profile, isNotNull);
+      expect(profile!.avatarUrl, isNull);
+      expect(profile.isLinked, isFalse);
+      expect(profile.anonName, 'dark-lizard');
       client.close();
     });
 
-    test('the stored url comes back unchanged', () async {
+    test('the url and a linked handle come back from /me', () async {
       const url = 'https://img.test/avatar/u1/key_256.jpg';
       final client = MockClient((request) async {
         expect(request.method, 'GET');
         expect(request.url.path, '/me');
         expect(request.headers['Authorization'], 'Bearer yk_secret');
-        return http.Response(jsonEncode({'avatar_url': url}), 200);
+        return http.Response(
+          jsonEncode({
+            'avatar_url': url,
+            'handle': 'rabble',
+            'anon_name': 'dark-lizard',
+          }),
+          200,
+        );
       });
       final avatars = AvatarClient(baseUrl: 'http://api.test', client: client);
 
-      expect(await avatars.load('yk_secret'), url);
+      final profile = await avatars.load('yk_secret');
+      expect(profile!.avatarUrl, url);
+      expect(profile.isLinked, isTrue);
+      expect(profile.handleLabel, '@rabble');
+      client.close();
+    });
+
+    test('a missing anon name still gets a label', () async {
+      final client = MockClient(
+        (_) async => http.Response(jsonEncode({'id': 'u1'}), 200),
+      );
+      final avatars = AvatarClient(baseUrl: 'http://api.test', client: client);
+
+      final profile = await avatars.load('yk_secret');
+      expect(profile!.isLinked, isFalse);
+      expect(profile.anonName, isEmpty);
       client.close();
     });
 
@@ -78,6 +111,31 @@ void main() {
         await avatars.upload(token: 'yk_secret', bytes: [1, 2, 3]),
         isNull,
       );
+      client.close();
+    });
+  });
+
+  group('delete', () {
+    test('sends DELETE with the bearer token', () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response('', 204);
+      });
+      final avatars = AvatarClient(baseUrl: 'http://api.test', client: client);
+
+      expect(await avatars.delete('yk_secret'), isTrue);
+      expect(captured.method, 'DELETE');
+      expect(captured.url.path, '/me/avatar');
+      expect(captured.headers['Authorization'], 'Bearer yk_secret');
+      client.close();
+    });
+
+    test('a failed delete leaves the old picture up', () async {
+      final client = MockClient((_) async => http.Response('', 500));
+      final avatars = AvatarClient(baseUrl: 'http://api.test', client: client);
+
+      expect(await avatars.delete('yk_secret'), isFalse);
       client.close();
     });
   });

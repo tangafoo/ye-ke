@@ -1,10 +1,38 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/avatar_client.dart';
+import '../widgets/anchored_dropdown.dart';
 import '../config.dart';
+import '../services/avatar_state.dart';
 import '../services/identity_service.dart';
+import '../services/wallpaper_service.dart';
+import '../theme/filters.dart';
 import '../theme/ye_ke.dart';
+
+/// Flutter's canonical 26% black step — just above a "very subtle" 12%, and
+/// below the 38% that would start flattening the art. A plain ColoredBox, not
+/// an Opacity widget: fractional Opacity needs an offscreen buffer.
+const _scrim = Colors.black26;
+
+/// The `ANONYMOUS` tag (or `@handle`). Separate style from the name below.
+var _identityTagStyle = TextStyle(
+  color: YeKe.white.withValues(alpha: 0.7),
+  fontFamily: 'Faculty',
+  letterSpacing: 1.5,
+  fontSize: 10,
+);
+
+/// The namegen two-word name — its own Text so it can be styled on its own.
+const _anonNameStyle = TextStyle(
+  color: YeKe.white,
+  fontFamily: 'Chelsea',
+  fontSize: 16,
+  fontWeight: FontWeight.bold,
+);
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -13,18 +41,151 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with TickerProviderStateMixin {
   final _avatar = AvatarClient(baseUrl: apiBaseUrl);
   final _picker = ImagePicker();
   final _identity = IdentityService();
 
   String? _avatarUrl;
+  bool _linked = false;
+  String _identityText = ''; // handle when linked, anonName otherwise
   bool _busy = false;
+
+  /// Hold the bare wallpaper to ghost the UI away and fade out its grain.
+  bool _showWallpaper = false;
+  static const _revealDuration = Duration(milliseconds: 260);
+
+  /// Movement since the hold began, -1..1. Eased tween retargeted from the
+  /// current value — the smooth follow that felt right; no raw notifier jump.
+  static const _tiltDuration = Duration(milliseconds: 180);
+  late final AnimationController _tiltCtl = AnimationController(
+    vsync: this,
+    duration: _tiltDuration,
+  );
+  late final Animation<double> _tiltCurve = CurvedAnimation(
+    parent: _tiltCtl,
+    curve: const Interval(0.12, 1.0, curve: Curves.easeOut),
+  );
+  Tween<Offset> _tiltTween = ConstantTween(Offset.zero);
+  Offset? _tiltOrigin;
+  bool _holdIsAvatar = false;
+
+  void _setTilt(Offset target) {
+    final current = _tiltTween.evaluate(_tiltCurve);
+    _tiltTween = Tween<Offset>(begin: current, end: target);
+    _tiltCtl.forward(from: 0);
+  }
+
+  void _endReveal() {
+    if (_holdIsAvatar) {
+      _holdIsAvatar = false;
+      _endAvatarReveal();
+      return;
+    }
+    _tiltOrigin = null;
+    _setTilt(Offset.zero);
+    if (mounted) setState(() => _showWallpaper = false);
+  }
+
+  /// Hold the avatar itself to pop it out over a black scrim, Instagram-style.
+  /// The overlay is a sibling layer, so the source avatar stays where it is.
+  OverlayEntry? _avatarRevealEntry;
+  static const _avatarRevealDuration = Duration(milliseconds: 320);
+  late final AnimationController _avatarRevealCtl = AnimationController(
+    vsync: this,
+    duration: _avatarRevealDuration,
+  );
+
+  void _startAvatarReveal() {
+    if (_busy || _avatarUrl == null || _avatarRevealEntry != null) return;
+    final box =
+        _avatarAnchorKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+
+    final source = box.localToGlobal(Offset.zero) & box.size;
+    final url = _avatarUrl!;
+    final entry = OverlayEntry(
+      builder: (_) => _AvatarRevealLayer(
+        animation: _avatarRevealCtl,
+        source: source,
+        url: url,
+      ),
+    );
+    Overlay.of(context).insert(entry);
+    _avatarRevealEntry = entry;
+    _avatarRevealCtl.forward();
+  }
+
+  void _endAvatarReveal() {
+    final entry = _avatarRevealEntry;
+    if (entry == null) return;
+    _avatarRevealCtl.reverse().whenComplete(() {
+      // A new hold may have started during the reverse — don't kill it.
+      if (_avatarRevealEntry == entry) {
+        entry.remove();
+        _avatarRevealEntry = null;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _borderTimer?.cancel();
+    _avatarRevealEntry?.remove();
+    _avatarRevealCtl.dispose();
+    _tiltCtl.dispose();
+    super.dispose();
+  }
+
+  /// Link + measured anchor so the dropdown knows which way to open.
+  final LayerLink _avatarLink = LayerLink();
+  final GlobalKey _avatarAnchorKey = GlobalKey();
+
+  WallpaperService? _wallpaper;
+  int _wallpaperIndex = 0;
+
+  /// The Saved panel's edge follows the wallpaper, but half a second late —
+  /// the picture lands first, then the chrome catches up.
+  static const _borderDelay = Duration(milliseconds: 500);
+  static const _borderFade = Duration(milliseconds: 400);
+  Timer? _borderTimer;
+  Color _savedBorder = WallpaperService.items.first.border;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadWallpaper();
+  }
+
+  Future<void> _loadWallpaper() async {
+    final prefs = await SharedPreferences.getInstance();
+    final service = WallpaperService(prefs);
+    if (!mounted) return;
+    final index = service.load();
+    setState(() {
+      _wallpaper = service;
+      _wallpaperIndex = index;
+      // A restored choice has no transition — apply its border immediately.
+      _savedBorder = WallpaperService.items[index].border;
+    });
+  }
+
+  /// The arrows move the index and remember it locally; nothing hits the DB.
+  void _cycleWallpaper(int delta) {
+    final service = _wallpaper;
+    if (service == null) return;
+    final next = service.step(_wallpaperIndex, delta);
+    setState(() => _wallpaperIndex = next);
+    service.save(next);
+
+    // Rapid taps restart the wait — only the last wallpaper's colour lands.
+    _borderTimer?.cancel();
+    _borderTimer = Timer(_borderDelay, () {
+      if (!mounted) return;
+      setState(() => _savedBorder = WallpaperService.items[next].border);
+    });
   }
 
   Future<void> _load() async {
@@ -34,8 +195,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final token = await _identity.token();
     if (token == null) return;
 
-    final url = await _avatar.load(token);
-    if (mounted && url != null) setState(() => _avatarUrl = url);
+    final profile = await _avatar.load(token);
+    if (mounted && profile != null) {
+      setState(() {
+        _avatarUrl = profile.avatarUrl;
+        _linked = profile.isLinked;
+        _identityText = profile.isLinked ? profile.handle : profile.anonName;
+      });
+      AvatarState.set(_avatarUrl);
+    }
   }
 
   Future<void> _pickAvatar() async {
@@ -65,50 +233,440 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
       setState(() => _avatarUrl = url);
+      AvatarState.set(url);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: YeKe.cement,
-      body: Center(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 24),
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 6,
-                offset: Offset(0, 6),
-                blurStyle: BlurStyle.inner,
-              ),
-            ],
-            color: YeKe.rotom,
-            borderRadius: BorderRadius.circular(12),
+  /// No picture yet → straight to the picker (there's nothing to delete).
+  /// An existing picture → a sheet, so removing it is a deliberate second tap.
+  Future<void> _onAvatarTap() async {
+    if (_busy) return;
+    if (_avatarUrl == null) {
+      await _pickAvatar();
+      return;
+    }
+
+    final chosenAvatarAct = await showAnchoredDropdown<String>(
+      context: context,
+      link: _avatarLink,
+      anchorKey: _avatarAnchorKey,
+      width: 200,
+      content: const _AvatarActions(),
+    );
+    if (!mounted) return;
+
+    switch (chosenAvatarAct) {
+      case 'change':
+        await _pickAvatar();
+      case 'delete':
+        await _deleteAvatar();
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _deleteAvatar() async {
+    if (_busy) return;
+
+    setState(() => _busy = true);
+    try {
+      final token = await _identity.token();
+      if (token == null) return;
+
+      final ok = await _avatar.delete(token);
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("couldn't delete your photo — try again"),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Avatar(url: _avatarUrl, busy: _busy, onTap: _pickAvatar),
-              const SizedBox(height: 12),
-              Text(
-                _avatarUrl == null ? 'add a photo' : 'tap to change',
-                style: const TextStyle(color: YeKe.sub, fontSize: 12),
-              ),
-            ],
+        );
+        return;
+      }
+      setState(() => _avatarUrl = null);
+      AvatarState.set(null);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Full-bleed wallpaper behind everything. The key is the index, so tapping
+  /// an arrow cross-fades the old image out and the new one in — no slide.
+  Widget _wallpaperBackground() {
+    // The 3% overscan is pure insurance: the rotation only ever *shrinks* an
+    // edge by ~1%, so the extra pixels keep the background covered. The Stack
+    // clips that bleed back to the screen — no second wallpaper, no exposed
+    // strip, no perspective edge growth.
+    return Positioned.fill(
+      child: AnimatedBuilder(
+        animation: _tiltCurve,
+        builder: (_, image) {
+          final tilt = _tiltTween.evaluate(_tiltCurve);
+          final matrix = Matrix4.identity()
+            ..scaleByDouble(1.03, 1.03, 1, 1)
+            ..rotateX(-tilt.dy * 0.10)
+            ..rotateY(tilt.dx * 0.10);
+          return Transform(
+            alignment: Alignment.center,
+            transform: matrix,
+            child: image,
+          );
+        },
+        // Built once — tilt frames only rebuild the Transform above.
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 420),
+          switchInCurve: Curves.easeInOut,
+          switchOutCurve: Curves.easeInOut,
+          transitionBuilder: (child, animation) =>
+              FadeTransition(opacity: animation, child: child),
+          child: Image.asset(
+            WallpaperService.items[_wallpaperIndex].asset,
+            key: ValueKey(_wallpaperIndex),
+            width: double.infinity,
+            height: double.infinity,
+            fit: BoxFit.cover,
           ),
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Same desktop cut-off as the camera FAB in main.dart. Desk wallpapers
+    // aren't bundled yet, so those users keep the cement scaffold.
+    final isDesktop = MediaQuery.sizeOf(context).width > 600;
+
+    return Scaffold(
+      backgroundColor: YeKe.cement,
+      body: Stack(
+        children: [
+          if (!isDesktop) _wallpaperBackground(),
+          // Scrim sits directly above the wallpaper: black26 + static grain,
+          // no blur — church-glass frost is texture, not softness. Desktop
+          // keeps its bare cement scaffold.
+          if (!isDesktop)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: _scrim,
+                  child: AnimatedOpacity(
+                    opacity: _showWallpaper ? 0 : 1,
+                    duration: _revealDuration,
+                    curve: Curves.easeInOut,
+                    child: const GrainOverlay(),
+                  ),
+                ),
+              ),
+            ),
+          // Hold-only hit layer, below the content so its widgets still win
+          // the gesture arena. Empty wallpaper area reaches this detector.
+          if (!isDesktop)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPressStart: (details) {
+                  // One detector for the whole screen: decide by where the
+                  // finger landed, so holding the avatar can't also reveal the
+                  // wallpaper underneath it.
+                  final box =
+                      _avatarAnchorKey.currentContext?.findRenderObject()
+                          as RenderBox?;
+                  final avatarRect = box == null
+                      ? null
+                      : box.localToGlobal(Offset.zero) & box.size;
+                  if (avatarRect != null &&
+                      avatarRect.contains(details.globalPosition)) {
+                    _holdIsAvatar = true;
+                    _startAvatarReveal();
+                    return;
+                  }
+                  _holdIsAvatar = false;
+                  // Anchor at the finger, not screen centre: the tilt grows
+                  // from wherever the hold began instead of jumping on the
+                  // first move update.
+                  _tiltOrigin = details.globalPosition;
+                  _setTilt(Offset.zero);
+                  setState(() => _showWallpaper = true);
+                },
+                onLongPressMoveUpdate: (details) {
+                  final origin = _tiltOrigin ?? details.globalPosition;
+                  final size = MediaQuery.sizeOf(context);
+                  final dx =
+                      (details.globalPosition.dx - origin.dx) /
+                      (size.width / 2);
+                  final dy =
+                      (details.globalPosition.dy - origin.dy) /
+                      (size.height / 2);
+                  _setTilt(Offset(dx.clamp(-1.0, 1.0), dy.clamp(-1.0, 1.0)));
+                },
+                onLongPressEnd: (_) => _endReveal(),
+                onLongPressCancel: _endReveal,
+              ),
+            ),
+          // ONE fade for the whole subtree: one intermediate buffer, not one
+          // per panel. The panels' backdrop filters stop seeing the wallpaper
+          // while this buffer exists, so the frost drops out with the fade.
+          AnimatedOpacity(
+            opacity: _showWallpaper ? 0.1 : 1,
+            duration: _revealDuration,
+            curve: Curves.easeInOut,
+            child: Center(
+              // The padding goes on the outside so the Stack's origin IS the
+              // card's top-left corner. That way -24 really is -24 from the card.
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Stack(
+                      // Default is hardEdge, which would slice the avatar.
+                      clipBehavior: Clip.none,
+                      children: [
+                        // Frosted surface only — the text sits outside the
+                        // BackdropFilter subtree so nothing can blur the label.
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: BackdropFilter(
+                              filter: YeKeFilters.blurMd,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  boxShadow: [
+                                    BoxShadow(
+                                      blurRadius: 6,
+                                      offset: Offset(0, 6),
+                                      blurStyle: BlurStyle.outer,
+                                    ),
+                                  ],
+                                  color: YeKe.rotom.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Top padding clears the avatar hanging over the corner:
+                        // centre y=8, radius 32 → bottom edge at y=40.
+                        Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            boxShadow: [
+                              BoxShadow(
+                                blurRadius: 6,
+                                offset: Offset(0, 6),
+                                blurStyle: BlurStyle.inner,
+                              ),
+                            ],
+                            borderRadius: BorderRadius.circular(12),
+                            color: YeKe.rotom,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Anon rows always carry their minted name;
+                                // never show the ANONYMOUS tag on its own.
+                                if (_linked)
+                                  Text(
+                                    '@$_identityText',
+                                    style: _identityTagStyle,
+                                  ),
+                                if (!_linked && _identityText.isNotEmpty) ...[
+                                  Text('ANONYMOUS', style: _identityTagStyle),
+                                  Text(_identityText, style: _anonNameStyle),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        Positioned(
+                          top: -24,
+                          right: -16,
+                          // Cross-fade with the overlay copy: as the big one
+                          // grows, this one goes, so it reads as one avatar.
+                          child: FadeTransition(
+                            opacity: ReverseAnimation(_avatarRevealCtl),
+                            child: CompositedTransformTarget(
+                              key: _avatarAnchorKey,
+                              link: _avatarLink,
+                              child: _Avatar(
+                                url: _avatarUrl,
+                                busy: _busy,
+                                onTap: _onAvatarTap,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    // Highlighter: black block tight to the glyphs, no radius.
+                    // Align gives loose constraints, so the block is w-fit
+                    // instead of stretching to the Column's full width.
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        color: Colors.black,
+                        child: Padding(
+                          padding: EdgeInsetsGeometry.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          child: const Text(
+                            'Saved',
+                            style: TextStyle(
+                              fontFamily: 'Chelsea',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: YeKe.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: BackdropFilter(
+                        filter: YeKeFilters.blurMd,
+                        // No double-border preset in BoxDecoration — two
+                        // nested lines with a gap is the standard approach.
+                        child: AnimatedContainer(
+                          duration: _borderFade,
+                          curve: Curves.easeIn,
+                          height: 180,
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: _savedBorder, width: 2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: AnimatedContainer(
+                            duration: _borderFade,
+                            curve: Curves.easeIn,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              border: Border.all(color: _savedBorder, width: 2),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: const Text("Nothing saved at the moment"),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!isDesktop) ...[
+                      const SizedBox(height: 20),
+                      // One line when it fits — label left, pill right. Wrap
+                      // falls back to two lines on a narrow screen instead of
+                      // overflowing; the pill still hugs its own content.
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          Container(
+                            color: Colors.black,
+                            child: const Padding(
+                              padding: EdgeInsetsGeometry.fromLTRB(3, 1, 6, 1),
+                              child: Text(
+                                'Change wallpaper',
+                                style: TextStyle(
+                                  fontFamily: 'Chelsea',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: YeKe.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: BackdropFilter(
+                              filter: YeKeFilters.blurMd,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(40),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      onPressed: () => _cycleWallpaper(-1),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.chevron_left,
+                                        color: Color(0xFF000000),
+                                        size: 28,
+                                      ),
+                                    ),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 300,
+                                      ),
+                                      transitionBuilder: (child, animation) =>
+                                          ScaleTransition(
+                                            scale: animation,
+                                            child: FadeTransition(
+                                              opacity: animation,
+                                              child: child,
+                                            ),
+                                          ),
+                                      child: ClipOval(
+                                        key: ValueKey(_wallpaperIndex),
+                                        child: Image.asset(
+                                          WallpaperService
+                                              .items[_wallpaperIndex]
+                                              .asset,
+                                          width: 30,
+                                          height: 30,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: () => _cycleWallpaper(1),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.chevron_right,
+                                        color: Color(0xFF000000),
+                                        size: 28,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 /// The empty state is a circle, not "nothing": the first-timer still sees a
-/// thing to tap. Either way, one tap opens the picker.
+/// thing to tap. A tap opens the picker when empty, or the actions sheet when
+/// there's a picture to change or remove.
 class _Avatar extends StatelessWidget {
   const _Avatar({required this.url, required this.busy, required this.onTap});
 
@@ -116,7 +674,7 @@ class _Avatar extends StatelessWidget {
   final bool busy;
   final VoidCallback onTap;
 
-  static const double _size = 96;
+  static const double _size = 64;
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +703,12 @@ class _Avatar extends StatelessWidget {
                 // The server's avatar is already 256 px; decode at 2x the
                 // circle so it stays sharp without holding a full-size frame.
                 cacheWidth: (_size * 2).round(),
+                // Never render a blank hole while the bytes are in flight (or
+                // a dead URL is hanging). Same circle as the empty state.
+                loadingBuilder: (_, child, progress) {
+                  if (progress == null) return child;
+                  return placeholder;
+                },
                 errorBuilder: (_, __, ___) => placeholder,
               ),
             ),
@@ -159,6 +723,156 @@ class _Avatar extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The two things you can do to a picture that's already there. Hard-edged
+/// blocks, centred labels: change in protest amber, delete in white with a
+/// red border and red text. The pop just returns which one was picked.
+class _AvatarActions extends StatelessWidget {
+  const _AvatarActions();
+
+  static const _optionStyle = TextStyle(
+    fontFamily: 'Chelsea',
+    fontSize: 14,
+    color: Color(0xFF000000),
+    fontWeight: FontWeight.w800,
+  );
+
+  static const _deleteStyle = TextStyle(
+    fontFamily: 'Chelsea',
+    fontSize: 14,
+    color: YeKe.dusky,
+    fontWeight: FontWeight.w800,
+  );
+
+  Widget _action(
+    BuildContext context, {
+    required String label,
+    required TextStyle style,
+    required Color fill,
+    BoxDecoration? decoration,
+    required String result,
+  }) {
+    return Material(
+      color: fill,
+      // Clip the fill and the ink to the same radius as the border, or the
+      // square Material shows through the rounded Container's corners.
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => Navigator.pop(context, result),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          alignment: Alignment.center,
+          decoration: decoration,
+          child: Text(label, style: style),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _action(
+              context,
+              label: 'Change Avatar',
+              style: _optionStyle,
+              fill: YeKe.stand,
+              result: 'change',
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(8)),
+            ),
+            const SizedBox(height: 8),
+            _action(
+              context,
+              label: 'Delete',
+              style: _deleteStyle,
+              fill: YeKe.white.withValues(alpha: 0.9),
+              decoration: BoxDecoration(
+                border: Border.fromBorderSide(
+                  BorderSide(color: YeKe.rotom, width: 2),
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              result: 'delete',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-screen viewer: a black scrim fades in while the avatar's rect grows
+/// from where it sits on the card to a centred, padded square. IgnorePointer
+/// keeps the long-press gesture with the original avatar underneath.
+class _AvatarRevealLayer extends StatelessWidget {
+  const _AvatarRevealLayer({
+    required this.animation,
+    required this.source,
+    required this.url,
+  });
+
+  final Animation<double> animation;
+  final Rect source;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    // AnimatedBuilder is what re-reads the controller each tick — without it
+    // this layer builds once at t=0 and the avatar never appears to grow.
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        final screen = MediaQuery.sizeOf(context);
+        final side = (screen.width - 48).clamp(0.0, screen.height * 0.8);
+        final target = Rect.fromCenter(
+          center: Offset(screen.width / 2, screen.height / 2),
+          width: side,
+          height: side,
+        );
+        final t = Curves.easeIn.transform(animation.value);
+        final rect = Rect.lerp(source, target, t)!;
+
+        return IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              FadeTransition(
+                opacity: animation,
+                child: BackdropFilter(
+                  filter: YeKeFilters.blurMd,
+                  child: ColoredBox(color: Colors.black.withValues(alpha: 0.7)),
+                ),
+              ),
+              Positioned(
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height,
+                child: ClipOval(
+                  child: Image.network(
+                    url,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
