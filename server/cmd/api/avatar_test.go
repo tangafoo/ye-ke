@@ -41,6 +41,36 @@ func TestAvatarUploadRequiresSession(t *testing.T) {
 	}
 }
 
+// Delete is behind an account too: no bearer token must stop before the store
+// is touched (nil here on purpose).
+func TestAvatarDeleteRequiresSession(t *testing.T) {
+	cases := []struct {
+		name   string
+		header string
+	}{
+		{"no header", ""},
+		{"empty bearer", "Bearer "},
+		{"wrong scheme", "Token yk_abc"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := &byakuganServer{}
+			req := httptest.NewRequest(http.MethodDelete, "/me/avatar", nil)
+			if tc.header != "" {
+				req.Header.Set("Authorization", tc.header)
+			}
+			rr := httptest.NewRecorder()
+
+			srv.handleAvatarDelete(rr, req)
+
+			if rr.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want %d", rr.Code, http.StatusUnauthorized)
+			}
+		})
+	}
+}
+
 // Avatars live under their own prefix. Sharing "photo/<uid>/" would let one
 // idempotency key name both a street photo and a face.
 func TestAvatarObjectKey(t *testing.T) {

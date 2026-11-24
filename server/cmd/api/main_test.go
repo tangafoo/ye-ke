@@ -1,11 +1,36 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"byakugan/internal/corpus"
 	"byakugan/internal/store"
 )
+
+// The web app sends DELETE with an Authorization header. If preflight doesn't
+// allow both, the browser never sends the request and the button just hangs.
+func TestCORSPreflightAllowsAvatarDelete(t *testing.T) {
+	req := httptest.NewRequest(http.MethodOptions, "/me/avatar", nil)
+	req.Header.Set("Origin", "https://yeke.app")
+	req.Header.Set("Access-Control-Request-Method", http.MethodDelete)
+	req.Header.Set("Access-Control-Request-Headers", "authorization")
+	rr := httptest.NewRecorder()
+
+	withCORS(http.NotFoundHandler()).ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+	if methods := rr.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(methods, "DELETE") {
+		t.Errorf("preflight methods = %q, want DELETE allowed", methods)
+	}
+	if headers := rr.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(headers, "Authorization") {
+		t.Errorf("preflight headers = %q, want Authorization allowed", headers)
+	}
+}
 
 func hitWithRefs(code, section string, refs ...corpus.RelatedSection) store.Hit {
 	return store.Hit{

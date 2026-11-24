@@ -48,6 +48,19 @@ func (s *Store) SetAvatar(ctx context.Context, userID, url string) error {
 	return nil
 }
 
+// ClearAvatar drops the pointer to the profile picture. No object is deleted:
+// avatars are immutable, cached R2 objects (and DeleteUser doesn't touch blobs
+// either), so the URL column is the only record the app actually reads. A
+// repeat delete is a no-op, which keeps the endpoint idempotent.
+func (s *Store) ClearAvatar(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE users SET avatar_url = '' WHERE id = $1 AND deleted_at IS NULL;`, userID)
+	if err != nil {
+		return fmt.Errorf("clear avatar: %w", err)
+	}
+	return nil
+}
+
 // CreateAnonymousUser inserts a fresh anonymous user and its first session
 // together. A user without a session is unusable and a session without a user
 // is invalid, so they commit or fail as one.

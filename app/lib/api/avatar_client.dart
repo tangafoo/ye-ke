@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'idempotency.dart';
 
-/// Your profile picture on the server.
+/// The bits of `GET /me` the app actually shows: your picture and your name.
 ///
 /// Deliberately not the photos client: `POST /photos` needs lat/lng and writes
 /// a `street_images` row, which would pin your face onto the public ledger map.
@@ -16,9 +16,8 @@ class AvatarClient {
   AvatarClient({required this.baseUrl, http.Client? client})
     : _http = client ?? http.Client();
 
-  /// null = never uploaded (or offline) — the screen shows its placeholder.
-  /// Both are the same thing to the UI, which is why they collapse here.
-  Future<String?> load(String token) async {
+  /// null = offline or expired session. The screen's placeholder covers both.
+  Future<ProfileSnapshot?> load(String token) async {
     try {
       final res = await _http
           .get(
@@ -30,7 +29,11 @@ class AvatarClient {
 
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       final url = body['avatar_url'] as String?;
-      return (url == null || url.isEmpty) ? null : url;
+      return ProfileSnapshot(
+        avatarUrl: (url == null || url.isEmpty) ? null : url,
+        handle: body['handle'] as String? ?? '',
+        anonName: body['anon_name'] as String? ?? '',
+      );
     } catch (_) {
       return null;
     }
@@ -64,4 +67,37 @@ class AvatarClient {
       return null;
     }
   }
+
+  /// Removes the avatar. The server only clears the URL pointer (the bytes are
+  /// immutable in R2), which is enough to put the app back on its placeholder.
+  /// Fail-soft: false means the old picture is still there and can be retried.
+  Future<bool> delete(String token) async {
+    try {
+      final res = await _http
+          .delete(
+            Uri.parse('$baseUrl/me/avatar'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 10));
+      return res.statusCode == 204;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// The three `/me` fields the profile screen shows. A linked account is a
+/// handle; everyone else is the two-word name the server minted at launch.
+class ProfileSnapshot {
+  final String? avatarUrl;
+  final String handle;
+  final String anonName;
+
+  const ProfileSnapshot({this.avatarUrl, this.handle = '', this.anonName = ''});
+
+  /// A linked row renders one line; an anonymous row renders the tag and the
+  /// minted name as two separate widgets so each can be styled on its own.
+  bool get isLinked => handle.isNotEmpty;
+
+  String get handleLabel => '@$handle';
 }

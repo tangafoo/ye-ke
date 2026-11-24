@@ -95,3 +95,21 @@ func (s *byakuganServer) handleAvatarUpload(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(avatarReceipt{AvatarURL: url})
 }
+
+// handleAvatarDelete removes the profile picture. The object bytes stay in R2
+// (immutable, cached, and tiny) — clearing users.avatar_url is what makes the
+// app show its placeholder again. Idempotent: deleting a missing avatar is a
+// success, same as any other DELETE.
+func (s *byakuganServer) handleAvatarDelete(w http.ResponseWriter, r *http.Request) {
+	me, ok := s.userHasSession(w, r)
+	if !ok {
+		return
+	}
+
+	if err := s.store.ClearAvatar(r.Context(), me); err != nil {
+		http.Error(w, "could not delete avatar", http.StatusServiceUnavailable)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
