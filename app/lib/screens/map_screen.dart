@@ -14,6 +14,7 @@ import '../api/ping_client.dart';
 import '../api/scan_client.dart';
 import '../config.dart';
 import '../services/identity_service.dart';
+import '../theme/filters.dart';
 import '../theme/ye_ke.dart';
 
 enum _MapAction { addMarker, scanHere }
@@ -472,78 +473,96 @@ class _MapScreenState extends State<MapScreen>
                     ),
                     Expanded(
                       flex: 5,
-                      child: Column(
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Container(
-                            width: double.infinity,
-                            color: YeKe.cement,
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Scanner 1.0 ACAB',
-                              style: const TextStyle(
-                                fontFamily: 'Faculty',
-                                color: YeKe.bg1,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                color: YeKe.cement,
-                              ),
-                              padding: const EdgeInsets.fromLTRB(16, 0, 14, 16),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: YeKe.night,
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: YeKe.scaley,
-                                      offset: const Offset(6, 0),
+                          const ColoredBox(color: YeKe.cement),
+                          const GrainOverlay(),
+                          Column(
+                            children: [
+                              SizedBox(
+                                width: double.infinity,
+                                height: 24,
+                                child: Center(
+                                  child: Text(
+                                    'Scanner 1.0 ACAB',
+                                    style: TextStyle(
+                                      fontFamily: 'Faculty',
+                                      color: YeKe.bg1,
                                     ),
-                                  ],
-                                ),
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 250),
-                                  child: switch (_tab) {
-                                    _PanelTab.copStories => RadarView(
-                                      key: ValueKey(_PanelTab.copStories),
-                                      dotColor: YeKe.glow,
-                                      gridColor: YeKe.paint.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                    ),
-                                    _PanelTab.emitters => DecoratedBox(
-                                      key: const ValueKey(_PanelTab.emitters),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF071C21),
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: RadarView(
-                                        gridColor: YeKe.oddish.withValues(
-                                          alpha: 0.7,
-                                        ),
-                                        sweepColor: YeKe.stand,
-                                      ),
-                                    ),
-                                    _PanelTab.houseboat => DecoratedBox(
-                                      key: ValueKey(_PanelTab.houseboat),
-                                      decoration: BoxDecoration(
-                                        color: YeKe.bg1,
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: RadarView(
-                                        gridColor: YeKe.stand.withValues(
-                                          alpha: 0.7,
-                                        ),
-                                        sweepColor: YeKe.rotom,
-                                        dotColor: YeKe.door,
-                                      ),
-                                    ),
-                                  },
+                                  ),
                                 ),
                               ),
-                            ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    14,
+                                    16,
+                                  ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: YeKe.night,
+                                      borderRadius: BorderRadius.circular(16),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: YeKe.scaley,
+                                          offset: const Offset(6, 0),
+                                        ),
+                                      ],
+                                    ),
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 250,
+                                      ),
+                                      child: switch (_tab) {
+                                        _PanelTab.copStories => RadarView(
+                                          key: ValueKey(_PanelTab.copStories),
+                                          dotColor: YeKe.glow,
+                                          gridColor: YeKe.paint.withValues(
+                                            alpha: 0.8,
+                                          ),
+                                        ),
+                                        _PanelTab.emitters => DecoratedBox(
+                                          key: const ValueKey(
+                                            _PanelTab.emitters,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF071C21),
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                          ),
+                                          child: RadarView(
+                                            gridColor: YeKe.oddish.withValues(
+                                              alpha: 0.7,
+                                            ),
+                                            sweepColor: YeKe.stand,
+                                          ),
+                                        ),
+                                        _PanelTab.houseboat => DecoratedBox(
+                                          key: ValueKey(_PanelTab.houseboat),
+                                          decoration: BoxDecoration(
+                                            color: YeKe.bg1,
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                          ),
+                                          child: RadarView(
+                                            gridColor: YeKe.stand.withValues(
+                                              alpha: 0.7,
+                                            ),
+                                            sweepColor: YeKe.rotom,
+                                            dotColor: YeKe.door,
+                                          ),
+                                        ),
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -711,7 +730,8 @@ class _MapScreenState extends State<MapScreen>
                         ),
                         Positioned(
                           right: 12,
-                          bottom: 72,
+                          // Clear the 64 px nav bar plus its indicator inset.
+                          bottom: 96 + MediaQuery.viewPaddingOf(context).bottom,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 class YeKe {
   static const white = Color(0xFFF5F5F5); // near-black navy
   static const bg1 = Color(0xFF262c34); // deep blue
+  static const abyss = Color(0xFF12161B); // below the bar, behind the indicator
   static const glow = Color(0xFF2E6BFF); // electric blue (search glow)
   static const glass = Color(0x14FFFFFF); // 8% white — glass fill
   static const stroke = Color(0x1FFFFFFF); // 12% white — glass edge
@@ -14,6 +15,7 @@ class YeKe {
 
   // Per-category accents — graffiti energy, each its own colour.
   static const road = Color(0xFF35C4FF); // cyan
+  static const astroboy = Color(0xFF89CFFD);
   static const rotom = Color(0xFFFF5722); // protest red
   static const door = Color(0xFFB983FF); // violet
   static const stand = Color(0xFFFFC24B); // amber
@@ -26,4 +28,5 @@ class YeKe {
   static const scaley = Color(0xFF776B5D);
   static const sceptile = Color(0xFF5C6F2B);
   static const oddish = Color(0xFF9EB23B);
+  static const mussandea = Color(0xFFF4538A);
 }
