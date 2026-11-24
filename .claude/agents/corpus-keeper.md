@@ -14,7 +14,7 @@ betray that trust with sloppiness.
 
 1. `corpus/CORPUS_RULES.md` — the source of truth for every check. It supersedes
    anything you remember. Re-read it each pass; the rules grow.
-2. `CLAUDE.md` — byakugan's hard product rules and why they exist.
+2. `AGENTS.md` — byakugan's hard product rules and why they exist.
 3. `server/internal/corpus/chunk.go` — the live schema (`Chunk`, `Authority`,
    `State`, `Lang`, `Kind`, and their `Valid()` sets). This defines what "valid"
    means today; verify against it, not memory.

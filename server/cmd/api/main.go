@@ -190,6 +190,7 @@ func main() {
 
 	// Account stuff
 	mux.HandleFunc("GET /me", srv.handleMe)
+	mux.HandleFunc("POST /me/avatar", srv.handleAvatarUpload)
 	mux.HandleFunc("POST /me/link-account", srv.handleLink)
 	mux.HandleFunc("POST /auth/login", srv.handleLogin)
 	mux.HandleFunc("POST /auth/logout", srv.handleLogout)

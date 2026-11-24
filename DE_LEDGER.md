@@ -2,6 +2,50 @@
 
 Everything Claude wrote into the repo (DE). Newest first. File → what it does.
 
+## 2026-11-24 · Shared upload idempotency key
+
+| File | Feature |
+|---|---|
+| `app/lib/api/idempotency.dart` | New `newUploadKey()` — 16 secure-random bytes as 32 lowercase hex chars, matching the server's `^[A-Za-z0-9_-]{8,64}$`. Doc states the rule that matters: generate once per logical upload, persist it with the queued job, reuse it on retries (a fresh key per retry would make `POST /photos` create duplicate pins) |
+| `app/lib/api/avatar_client.dart` | Deleted private `_newKey()` / `_alphabet`; now calls the shared helper |
+| `app/test/idempotency_test.dart` | Tests: server regex, 32-hex shape, 100 generated keys never collide |
+
+Map photo upload was **not** touched — this only extracts the generator so it
+is ready when that client lands. `flutter analyze` and `flutter test` (16 tests)
+clean.
+
+## 2026-11-24 · Avatar upload + profile screen
+
+| File | Feature |
+|---|---|
+| `server/internal/store/migrations/0014_avatar.sql` | Adds `users.avatar_url TEXT NOT NULL DEFAULT ''`; existing and first-launch users read as "no avatar" |
+| `server/internal/store/users.go` | `Profile.AvatarURL` returned by `GET /me`; `SetAvatar` updates only live (`deleted_at IS NULL`) users |
+| `server/cmd/api/avatar.go` | New `POST /me/avatar`: bearer auth, same 12 MB / JPEG-PNG-WebP / idempotency-key rules as photos, `blob.Resize` to 256 px, stores at `avatar/<uid>/<key>_256.jpg`, returns `{"avatar_url": "..."}`. **No lat/lng, no `street_images` row** — a face never becomes a map pin |
+| `server/cmd/api/main.go` | Registers `POST /me/avatar`; existing CORS allowlist already covers bearer + idempotency headers |
+| `app/pubspec.yaml`, `pubspec.lock` | Adds `image_picker ^1.2.4` |
+| `app/lib/api/avatar_client.dart` | `GET /me` load + multipart `POST /me/avatar` upload. Fail-soft (`null` on offline / rejected / expired session); random safe idempotency key per upload; uploads bytes, not a path |
+| `app/lib/screens/profile_screen.dart` | 96 px circle avatar: `Icons.image_outlined` placeholder (asset later), tap → gallery picker (`imageQuality: 85`, `requestFullMetadata: false`), spinner during upload, failure snackbar, new URL replaces old. Keeps the existing red profile card |
+| `app/ios/Runner/Info.plist` | `NSPhotoLibraryUsageDescription` for the picker |
+| `server/cmd/api/avatar_test.go` | Avatar upload requires a session; object key stays out of `photo/`; receipt and profile JSON both carry `avatar_url`; unset avatar serialises as `""` |
+| `app/test/avatar_client_test.dart` | First-launch empty avatar, stored URL round trip, expired session fail-soft, multipart field + auth + safe idempotency key, rejected upload returns `null` |
+
+Verified: `go build ./...`, `go vet ./...`, `go test ./...`, `flutter analyze`,
+`flutter test` all clean. iOS HEIC note: upstream `ImagePickerMetaDataUtil.convert`
+sniffs only JPEG/PNG/GIF; every other type falls through to `jpegData`, so an
+iPhone HEIC is transcoded to JPEG before the server sees it. Migration applies
+on the next server start; R2 must be configured for uploads, otherwise the
+endpoint returns 503 and the app keeps its current picture.
+
+## 2026-11-24 · Notifications direction + AGENTS.md
+
+| File | Feature |
+|---|---|
+| `AGENTS.md` | Renamed from `CLAUDE.md` (OpenCode reads `AGENTS.md`; falls back to `CLAUDE.md` only when absent). New **Notifications** section: `ping.photo` / `ping.like` first, `live.nearby` later; dotted `kind`, `source_id` = subject (never actor), actor in `data`; row-before-push; coalescing |
+| `AGENTS.md` | "Capabilities" gains a Notifications bullet |
+| `corpus/CORPUS_RULES.md`, `corpus/LEDGER.md`, `.claude/agents/*.md` | Cross-references `CLAUDE.md` → `AGENTS.md` |
+
+Old `CLAUDE.md` content was kept verbatim; only the sections above were added.
+
 ## 2026-11-24 · Upload + login tests
 
 | File | Feature |

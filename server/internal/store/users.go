@@ -15,21 +15,37 @@ var (
 )
 
 type Profile struct {
-	ID       string `json:"id"`
-	Handle   string `json:"handle"`
-	AnonName string `json:"anon_name"`
-	Kind     string `json:"kind"`
-	IsAdmin  bool   `json:"is_admin"`
+	ID        string `json:"id"`
+	Handle    string `json:"handle"`
+	AnonName  string `json:"anon_name"`
+	Kind      string `json:"kind"`
+	IsAdmin   bool   `json:"is_admin"`
+	AvatarURL string `json:"avatar_url"` // "" = never set; the app shows its placeholder
 }
 
 func (s *Store) Profile(ctx context.Context, userID string) (Profile, error) {
 	var p Profile
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, handle, anon_name, kind, is_admin FROM users WHERE id = $1 AND deleted_at IS NULL;`, userID).Scan(&p.ID, &p.Handle, &p.AnonName, &p.Kind, &p.IsAdmin)
+		`SELECT id, handle, anon_name, kind, is_admin, avatar_url FROM users WHERE id = $1 AND deleted_at IS NULL;`, userID).Scan(&p.ID, &p.Handle, &p.AnonName, &p.Kind, &p.IsAdmin, &p.AvatarURL)
 	if err != nil {
 		return Profile{}, fmt.Errorf("profile: %w", err)
 	}
 	return p, nil
+}
+
+// SetAvatar points the user's avatar at a freshly stored object. The URL is a
+// column, not a ledger photo: avatars carry no location and never show on the
+// map. Guarded on deleted_at so a retired row stops changing.
+func (s *Store) SetAvatar(ctx context.Context, userID, url string) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE users SET avatar_url = $2 WHERE id = $1 AND deleted_at IS NULL;`, userID, url)
+	if err != nil {
+		return fmt.Errorf("set avatar: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoEffect
+	}
+	return nil
 }
 
 // CreateAnonymousUser inserts a fresh anonymous user and its first session

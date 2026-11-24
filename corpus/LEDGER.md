@@ -187,7 +187,7 @@ Specific re-derivations verified clean against the new text:
   charge of the Police District". `s15` (Child Act) "Part VI ," space-before-comma
   typo fixed in the 2023 reprint; chunk follows the corrected text. All clean.
 
-### Staleness ruling — the deciding axis again (rule 2f + `CLAUDE.md` current-law rule)
+### Staleness ruling — the deciding axis again (rule 2f + `AGENTS.md` current-law rule)
 
 Checked each act's live AGC portal timeline for amendment **acts** (not subsidiary
 legislation) dated after its consolidation:
@@ -385,7 +385,7 @@ Chunks held (verbatim-clean, staleness-blocked):
 
 ### BM parity (rule 3 — deferred per English-first build stance, logged per task)
 All 6 acts have official Bahasa Malaysia consolidations on AGC LOM (`language=BM`).
-All chunks here are **EN-only**. Acceptable under CLAUDE.md English-first build
+All chunks here are **EN-only**. Acceptable under AGENTS.md English-first build
 stance; the authoritative BM *quote* should be added when each act is re-sourced
 (one extra `pdftotext` per act). Standing gap: BM chunks for AA/FIPA/PC/CPC/PA/CA.
 

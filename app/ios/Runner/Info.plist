@@ -5,11 +5,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Ye Ke uses the camera to livestream and document incidents.</string>
+	<string>YeKe uses the camera to livestream and document incidents.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>YeKe lets you choose a profile photo and photos for your map pins.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Ye Ke records audio as part of livestreams.</string>
+	<string>YeKe records audio as part of livestreams.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Ye Ke uses your location to work out which state&#39;s laws and which authority&#39;s powers apply to you. It stays on your phone.</string>
+	<string>YeKe uses your location to work out which state&#39;s laws and which authority&#39;s powers apply to you. It stays on your phone.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Byakugan</string>
 	<key>CFBundleExecutable</key>

@@ -16,7 +16,7 @@ The target to price against: **20,000 users by end of 2027** (user's stated goal
 
 1. `COSTS.md` at the repo root — the ledger. It is the source of truth. If it
    does not exist yet, create it using the layout below.
-2. `CLAUDE.md` — especially **Cost discipline**. The architecture already
+2. `AGENTS.md` — especially **Cost discipline**. The architecture already
    encodes cost decisions (precompute the common path, offline-first, cheapest
    model that passes evals). Changes that break those rules are cost findings
    even when they look like product decisions.

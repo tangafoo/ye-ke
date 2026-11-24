@@ -1,7 +1,7 @@
 # Corpus Rules — the law byakugan is allowed to speak
 
 > This is the **source of truth** for corpus integrity. The `corpus-keeper` agent
-> reads this file (and `CLAUDE.md`) before every verification pass. Humans edit
+> reads this file (and `AGENTS.md`) before every verification pass. Humans edit
 > this file to change the rules; the agent enforces whatever is written here.
 >
 > **The stakes, stated once.** A `verified: true` chunk is a promise: _this text
@@ -133,7 +133,7 @@ and never auto-verifies**:
 
 - It is **state-administered** — powers, offences, and procedures differ by state. `state` must be a specific state, never `ALL`, never `PENINSULAR`.
 - It generally applies **only to Muslims** — applicability depends on state _and_ religion. Framing that overgeneralizes here is dangerous.
-- It is legally nuanced, politically sensitive, and (per `CLAUDE.md`) should ideally see review by someone with legal expertise before it ships.
+- It is legally nuanced, politically sensitive, and (per `AGENTS.md`) should ideally see review by someone with legal expertise before it ships.
 - **Rule: the keeper may run every check, but it flags syariah chunks for mandatory human legal review and leaves `verified: false` until a human signs off in the ledger.** The machine can catch OCR drift; it cannot judge whether a state enactment's scope is stated correctly. Fail closed, harder, here.
 
 ---
