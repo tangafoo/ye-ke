@@ -21,19 +21,25 @@ const (
 	mapillaryCool    = 90 * 24 * time.Hour
 	mapillaryBudget  = 45 * time.Second // ask + download + upload ~12 photos
 	mapillaryFetchHM = 200.0            // half-size of the bbox asked of Mapillary
+	previewUserFirst = 3
 )
 
+type previewCredit struct {
+	Status string `json:"status"`
+	Name   string `json:"name"`
+}
+
 type streetImageItem struct {
-	ID           string     `json:"id"`
-	ThumbURL     string     `json:"thumb_url"` // ~256 px, our R2 copy
-	ImageURL     string     `json:"image_url"` // ~1024 px, our R2 copy
-	Lat          float64    `json:"lat"`
-	Lng          float64    `json:"lng"`
-	DistanceM    float64    `json:"distance_m"`
-	CapturedAt   *time.Time `json:"captured_at"`
-	CompassAngle *float64   `json:"compass_angle"`
-	Creator      string     `json:"creator"` // Mapillary username (CC BY-SA 4.0: credit them in the UI)
-	Source       string     `json:"source"`
+	ID           string        `json:"id"`
+	ThumbURL     string        `json:"thumb_url"` // ~256 px, our R2 copy
+	ImageURL     string        `json:"image_url"` // ~1024 px, our R2 copy
+	Lat          float64       `json:"lat"`
+	Lng          float64       `json:"lng"`
+	DistanceM    float64       `json:"distance_m"`
+	CapturedAt   *time.Time    `json:"captured_at"`
+	CompassAngle *float64      `json:"compass_angle"`
+	Source       string        `json:"source"`
+	Credit       previewCredit `json:"credit"`
 }
 
 // GET /scan/preview?lat=..&lng=..
@@ -52,7 +58,14 @@ func (s *byakuganServer) handleScanPreview(w http.ResponseWriter, r *http.Reques
 	}
 
 	ctx := r.Context()
-	imgs, err := s.store.StreetImagesNear(ctx, lat, lng, previewRadiusM, 60)
+
+	// can ignore this error (a.k.a expected behaviour to show mapillary pics if user uploads fail to load or none available)
+	uploads, err := s.store.UserPhotosNear(ctx, lat, lng, previewRadiusM, previewUserFirst)
+	if err != nil {
+		log.Printf("[user uploads fetch] %v", err)
+	}
+
+	imgs, err := s.store.StreetImagesNear(ctx, lat, lng, previewRadiusM, 50)
 	if err != nil {
 		log.Printf("%v", err)
 		http.Error(w, "could not load street images right now", http.StatusServiceUnavailable)
@@ -65,24 +78,47 @@ func (s *byakuganServer) handleScanPreview(w http.ResponseWriter, r *http.Reques
 		mctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mapillaryBudget)
 		if s.fetchStreetImages(mctx, lat, lng) {
 			from = "mapillary"
-			if fresh, err := s.store.StreetImagesNear(mctx, lat, lng, previewRadiusM, 60); err == nil {
+			if fresh, err := s.store.StreetImagesNear(
+				mctx, lat, lng, previewRadiusM, 60); err == nil {
 				imgs = fresh
 			}
 		}
 		cancel()
 	}
 
-	picked := pickStreetImages(imgs, previewWant)
-	if len(picked) == 0 {
+	remaining := previewWant - len(uploads)
+	if remaining < 0 {
+		remaining = 0
+	}
+
+	picked := pickStreetImages(imgs, remaining)
+	if len(picked) == 0 && len(uploads) == 0 {
 		from = "none"
 	}
 
-	items := make([]streetImageItem, 0, len(picked))
+	items := make([]streetImageItem, 0, len(uploads)+len(picked))
+	for _, p := range uploads {
+		items = append(items, streetImageItem{
+			ID:       p.ID,
+			ThumbURL: p.ThumbURL,
+			ImageURL: p.ImageURL,
+			Lat:      p.Lat, Lng: p.Lng,
+			DistanceM:  p.DistanceM,
+			CapturedAt: p.CapturedAt,
+			Source:     "user",
+			Credit:     uploadCredit(p),
+		})
+	}
 	for _, im := range picked {
 		items = append(items, streetImageItem{
-			ID: im.SourceID, ThumbURL: im.ThumbURL, ImageURL: im.ImageURL, Lat: im.Lat, Lng: im.Lng,
-			DistanceM: im.DistanceM, CapturedAt: im.CapturedAt, CompassAngle: im.CompassAngle,
-			Creator: im.Creator, Source: im.Source,
+			ID:       im.SourceID,
+			ThumbURL: im.ThumbURL,
+			ImageURL: im.ImageURL,
+			Lat:      im.Lat, Lng: im.Lng,
+			DistanceM:  im.DistanceM,
+			CapturedAt: im.CapturedAt, CompassAngle: im.CompassAngle,
+			Credit: previewCredit{Status: "mapillary", Name: im.Creator},
+			Source: im.Source,
 		})
 	}
 	log.Printf("[preview] lat=%.6f lng=%.6f → %d street images (%s)", lat, lng, len(items), from)
@@ -94,6 +130,13 @@ func (s *byakuganServer) handleScanPreview(w http.ResponseWriter, r *http.Reques
 		"from":   from, // db | mapillary | none
 		"images": items,
 	})
+}
+
+func uploadCredit(p store.PhotoWithCredit) previewCredit {
+	if p.CreatorUserID == "" || p.CreatorDeleted {
+		return previewCredit{Status: "retired"}
+	}
+	return previewCredit{Status: "live", Name: p.CreatorName}
 }
 
 // streetPhotosOn: Mapillary photos are only ever served from our own copies,
@@ -178,9 +221,13 @@ func pickStreetImages(imgs []store.StreetImage, n int) []store.StreetImage {
 	for _, im := range imgs {
 		byID[im.SourceID] = im
 		asMap = append(asMap, mapillary.Image{
-			ID: im.SourceID, Lat: im.Lat, Lng: im.Lng, CapturedAt: im.CapturedAt,
-			IsPano: im.IsPano, SequenceID: im.SequenceID,
-			QualityScore: im.QualityScore, CameraType: im.CameraType,
+			ID:  im.SourceID,
+			Lat: im.Lat, Lng: im.Lng,
+			CapturedAt:   im.CapturedAt,
+			IsPano:       im.IsPano,
+			SequenceID:   im.SequenceID,
+			QualityScore: im.QualityScore,
+			CameraType:   im.CameraType,
 		})
 	}
 	var out []store.StreetImage

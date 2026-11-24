@@ -20,8 +20,9 @@ func (s *Store) CreateSession(ctx context.Context, userID, tokenHash, device str
 func (s *Store) UserForToken(ctx context.Context, tokenHash string) (string, error) {
 	var userID string
 	if err := s.pool.QueryRow(ctx,
-		`SELECT user_id FROM user_sessions
-		WHERE token_hash = $1 AND revoked_at IS NULL;`,
+		`SELECT s.user_id FROM user_sessions s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND u.deleted_at IS NULL;`,
 		tokenHash).Scan(&userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Unknown or revoked token - continuing anonymously

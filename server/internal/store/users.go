@@ -25,7 +25,7 @@ type Profile struct {
 func (s *Store) Profile(ctx context.Context, userID string) (Profile, error) {
 	var p Profile
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, handle, anon_name, kind, is_admin FROM users WHERE id = $1;`, userID).Scan(&p.ID, &p.Handle, &p.AnonName, &p.Kind, &p.IsAdmin)
+		`SELECT id, handle, anon_name, kind, is_admin FROM users WHERE id = $1 AND deleted_at IS NULL;`, userID).Scan(&p.ID, &p.Handle, &p.AnonName, &p.Kind, &p.IsAdmin)
 	if err != nil {
 		return Profile{}, fmt.Errorf("profile: %w", err)
 	}
@@ -64,7 +64,7 @@ func (s *Store) CreateAnonymousUser(ctx context.Context, tokenHash, anonName, de
 func (s *Store) LinkAccount(ctx context.Context, userID, handle, passwordHash string) error {
 	tag, err := s.pool.Exec(ctx,
 		`UPDATE users SET handle = lower($1), password_hash = $2, kind = 'registered'
-		WHERE id = $3 AND handle = '';`, handle, passwordHash, userID)
+		WHERE id = $3 AND handle = '' AND deleted_at IS NULL;`, handle, passwordHash, userID)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -81,7 +81,7 @@ func (s *Store) LinkAccount(ctx context.Context, userID, handle, passwordHash st
 
 func (s *Store) Credentials(ctx context.Context, handle string) (userID, passwordHash string, err error) {
 	err = s.pool.QueryRow(ctx,
-		`SELECT id, password_hash FROM users WHERE handle = lower($1) AND handle <> '';`, handle).Scan(&userID, &passwordHash)
+		`SELECT id, password_hash FROM users WHERE handle = lower($1) AND deleted_at IS NULL AND handle <> '';`, handle).Scan(&userID, &passwordHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}
@@ -90,4 +90,25 @@ func (s *Store) Credentials(ctx context.Context, handle string) (userID, passwor
 	}
 
 	return userID, passwordHash, nil
+}
+
+// (Soft) Delete User
+func (s *Store) DeleteUser(ctx context.Context, userID string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin delete user: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx,
+		`UPDATE users SET deleted_at = now(), password_hash = ''
+		WHERE id = $1 AND deleted_at IS NULL;`, userID); err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE user_sessions SET revoked_at = now()
+			WHERE user_id = $1 AND revoked_at IS NULL;`, userID); err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+	return tx.Commit(ctx)
 }
