@@ -2,6 +2,22 @@
 
 Everything Claude wrote into the repo (DE). Newest first. File → what it does.
 
+## 2026-11-24 · Upload + login tests
+
+| File | Feature |
+|---|---|
+| `server/cmd/api/photos_test.go` | Tests: idempotency-key charset (no `/`, no `:`, 8–64), upload refuses anonymous, receipt JSON field names |
+| `server/cmd/api/password_test.go` | Tests: argon2id round trip, random salt, malformed PHC strings never pass, cost params read from the stored hash, 2 GiB memory guard |
+| `server/cmd/api/auth_helpers_test.go` | Tests: `validateHandle`, `bearer`, `deviceOf`, `clientIP`, login limiter (10/window, per-IP, expiry), `accountErrors` status mapping |
+| `server/cmd/api/users_test.go` | Tests: login rejects bad JSON, 11th attempt per IP is 429, `/me` + link + logout need a token |
+| `server/internal/blob/thumb_test.go` | Tests: EXIF orientation 6 rotates 200×100 → 100×200, both widths keep aspect, portrait grows height, 1×1 survives |
+
+No DB-backed tests: `byakuganServer.store` is a concrete `*store.Store`, so
+handler paths that reach the DB need a live Postgres. The handlers' pre-store
+decisions (auth, limiter, JSON decode, key validation, argon2) are covered
+instead. A `DATABASE_URL`-gated harness is the next step if the SQL scans get
+more fragile.
+
 ## 2026-11-11 · Mapillary runs + POI split tests
 
 | File | Feature |
