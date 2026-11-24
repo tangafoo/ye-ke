@@ -283,7 +283,7 @@ class _MapScreenState extends State<MapScreen>
             curve: Curves.easeOutExpo,
             duration: const Duration(milliseconds: 200),
             padding: EdgeInsets.all(_tab == tab ? 8 : 12),
-            child: Image.asset(tab.asset!, width: 42, height: 42),
+            child: Image.asset(tab.asset, width: 42, height: 42),
           ),
         ),
       ),

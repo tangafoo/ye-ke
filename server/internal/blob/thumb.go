@@ -4,10 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	_ "image/gif" // register decoders
 	"image/jpeg"
-	_ "image/png"
 
+	"github.com/disintegration/imaging"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -15,8 +14,8 @@ import (
 // Thumbnail decodes a JPEG/PNG/GIF/WebP, scales it down to at most maxW
 // pixels wide (never up), and re-encodes it as JPEG. News photos are stored
 // this way: a small credited thumbnail, not the outlet's full image.
-func Thumbnail(src []byte, maxW, quality int) ([]byte, error) {
-	img, _, err := image.Decode(bytes.NewReader(src))
+func Resize(src []byte, maxW, quality int) ([]byte, error) {
+	img, err := imaging.Decode(bytes.NewReader(src), imaging.AutoOrientation(true))
 	if err != nil {
 		return nil, fmt.Errorf("[blob] decode: %w", err)
 	}

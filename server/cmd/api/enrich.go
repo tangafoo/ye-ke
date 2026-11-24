@@ -125,7 +125,7 @@ func (s *byakuganServer) hostNewsPhoto(ctx context.Context, f store.Find) (strin
 	if err != nil {
 		return "", err
 	}
-	thumb, err := blob.Thumbnail(src, newsThumbWidth, newsThumbQuality)
+	thumb, err := blob.Resize(src, newsThumbWidth, newsThumbQuality)
 	if err != nil {
 		return "", err
 	}

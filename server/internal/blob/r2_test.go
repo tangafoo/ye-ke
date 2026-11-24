@@ -49,7 +49,7 @@ func TestThumbnail(t *testing.T) {
 	if err := pngenc.Encode(&png, src); err != nil {
 		t.Fatal(err)
 	}
-	out, err := Thumbnail(png.Bytes(), 640, 80)
+	out, err := Resize(png.Bytes(), 640, 80)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +61,11 @@ func TestThumbnail(t *testing.T) {
 		t.Fatalf("thumbnail = %s %dx%d, want jpeg 640x426", format, got.Width, got.Height)
 	}
 
-	small, _ := Thumbnail(png.Bytes(), 2000, 80) // never upscaled
+	small, _ := Resize(png.Bytes(), 2000, 80) // never upscaled
 	if c, _, _ := image.DecodeConfig(bytes.NewReader(small)); c.Width != 1200 {
 		t.Fatalf("width = %d, want 1200 (no upscaling)", c.Width)
 	}
-	if _, err := Thumbnail([]byte("not an image"), 640, 80); err == nil {
+	if _, err := Resize([]byte("not an image"), 640, 80); err == nil {
 		t.Fatal("want an error for garbage input")
 	}
 }
