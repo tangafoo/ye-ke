@@ -2,6 +2,55 @@
 
 Everything Claude wrote into the repo (DE). Newest first. File → what it does.
 
+## 2026-11-25 · Reveal opacity 10% → 20%
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/profile_screen.dart` | Held-wallpaper content opacity raised from 0.1 to 0.2 so components stay legible while the wallpaper is revealed |
+
+`flutter analyze` clean, `flutter test` 24/24.
+
+## 2026-11-25 · Avatar expand inside the card
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/profile_screen.dart` | Long-pressing the part of the avatar overlapping the rotom card didn't expand — the card's content owns that hit, so the full-screen wallpaper detector couldn't win the gesture arena there. `_Avatar` has its own `onLongPress`/`End`/`Cancel` again, wired to the same idempotent `_startAvatarReveal`/`_endAvatarReveal`. The wallpaper detector's rect check stays as the fallback for the overhanging part; whichever recognizer wins, the guards (`_avatarRevealEntry != null`) prevent a double overlay |
+
+`flutter analyze` clean, `flutter test` 24/24.
+
+## 2026-11-25 · Exposure root cause found
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/profile_screen.dart` | The wallpaper kept exposing background because the **inner `Stack` defaulted to `Clip.hardEdge`** — it trimmed the overscanned `Positioned` child back to screen size *before* `Transform.translate` moved it, so translation uncovered the edge. Set `clipBehavior: Clip.none` on that Stack so the bleed survives; the outer `ClipRect` now does the only trimming, after movement. Travel restored to 20/15 px (bleed 48/36 still dominates) |
+
+`flutter analyze` clean, `flutter test` 24/24. Rule for future edits: never let a `Stack` between the bleed and the transform clip.
+
+## 2026-11-25 · Gentler travel + contrast wash
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/profile_screen.dart` | Eye travel reduced 32/24 → **12/9 px** (bleed stays 48/36, so coverage margin is now generous). Added a second tint above the wallpaper — `YeKe.night` at 10% over the existing `black26`, with the grain on top of both. The whole tint+grain stack is now inside one `AnimatedOpacity` that clears on hold, so the revealed wallpaper gets its contrast back |
+
+`flutter analyze` clean, `flutter test` 24/24. Travel knob: `moveX/moveY`.
+
+## 2026-11-24 · Mona Lisa tilt, final combo
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/profile_screen.dart` | Tilt re-implemented combining the lessons: eased `AnimationController`/`Interval`/`Tween` retargeting (smoothness), relative-to-hold-start delta (follows cursor), **pure `Transform.translate`** (the eye look — no rotation/perspective that shifts edges), and an overscanned image (`bleedX 48 / bleedY 36` > travel `32 / 24`) inside a `ClipRect` so nothing behind is ever exposed. Image + cross-fade are the prebuilt `child`; only the `Transform` rebuilds. Rotation/scale approaches retired for good |
+
+`flutter analyze` clean, `flutter test` 24/24. Knobs: `moveX/moveY` (travel), `bleedX/bleedY` (must stay ≥ travel), `_tiltDuration` + `Interval` (feel).
+
+## 2026-11-24 · Tilt restart + Profile tab
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/profile_screen.dart` | Tilt reset to the earlier eased feel: `AnimationController` (180 ms) + `Interval(0.12, 1.0, easeOut)` + `Tween<Offset>` retargeted from the current value, with `AnimatedBuilder` driving `Matrix4.rotateX/rotateY` at 0.10. The exposed-edge fix is a 3% overscan via `scaleByDouble(1.03, 1.03, 1, 1)` before rotation — the rotation only shrinks edges ~1%, so the background stays covered without a second wallpaper or perspective growth. Notifier and ClipRect/bleed approach removed |
+| `app/lib/widgets/bottom_bar.dart` | Third tab label `User` → `Profile` (badge selection updated to match) |
+
+`flutter analyze` clean, `flutter test` 24/24. Knobs: `_tiltDuration`/`Interval` for feel, `0.10` for angle, `1.03` for coverage margin.
+
 ## 2026-11-24 · Leaner tilt + gesture routing + chrome tweaks
 
 | File | Feature |

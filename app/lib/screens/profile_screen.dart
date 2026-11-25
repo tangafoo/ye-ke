@@ -19,8 +19,8 @@ import '../theme/ye_ke.dart';
 const _scrim = Colors.black26;
 
 /// The `ANONYMOUS` tag (or `@handle`). Separate style from the name below.
-var _identityTagStyle = TextStyle(
-  color: YeKe.white.withValues(alpha: 0.7),
+var _anonTagStyle = TextStyle(
+  color: YeKe.white.withValues(alpha: 0.8),
   fontFamily: 'Faculty',
   letterSpacing: 1.5,
   fontSize: 10,
@@ -295,38 +295,52 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// Full-bleed wallpaper behind everything. The key is the index, so tapping
   /// an arrow cross-fades the old image out and the new one in — no slide.
   Widget _wallpaperBackground() {
-    // The 3% overscan is pure insurance: the rotation only ever *shrinks* an
-    // edge by ~1%, so the extra pixels keep the background covered. The Stack
-    // clips that bleed back to the screen — no second wallpaper, no exposed
-    // strip, no perspective edge growth.
+    // Mona Lisa eye: the picture slides to look at the cursor. Crucially the
+    // inner Stack must NOT clip — Stack defaults to hardEdge, which trimmed
+    // the bleed *before* the translate and exposed the edge. Let the image
+    // stay overscanned, move it, then let the outer ClipRect trim it.
+    const moveX = 20.0;
+    const moveY = 15.0;
+    const bleedX = 48.0;
+    const bleedY = 36.0;
+
     return Positioned.fill(
-      child: AnimatedBuilder(
-        animation: _tiltCurve,
-        builder: (_, image) {
-          final tilt = _tiltTween.evaluate(_tiltCurve);
-          final matrix = Matrix4.identity()
-            ..scaleByDouble(1.03, 1.03, 1, 1)
-            ..rotateX(-tilt.dy * 0.10)
-            ..rotateY(tilt.dx * 0.10);
-          return Transform(
-            alignment: Alignment.center,
-            transform: matrix,
-            child: image,
-          );
-        },
-        // Built once — tilt frames only rebuild the Transform above.
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 420),
-          switchInCurve: Curves.easeInOut,
-          switchOutCurve: Curves.easeInOut,
-          transitionBuilder: (child, animation) =>
-              FadeTransition(opacity: animation, child: child),
-          child: Image.asset(
-            WallpaperService.items[_wallpaperIndex].asset,
-            key: ValueKey(_wallpaperIndex),
-            width: double.infinity,
-            height: double.infinity,
-            fit: BoxFit.cover,
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _tiltCurve,
+          builder: (_, image) {
+            final tilt = _tiltTween.evaluate(_tiltCurve);
+            return Transform.translate(
+              offset: Offset(tilt.dx * moveX, tilt.dy * moveY),
+              child: image,
+            );
+          },
+          // Built once — tilt frames only rebuild the Transform above.
+          child: Stack(
+            // Keep the overscan — the outer ClipRect does the trimming.
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: -bleedX,
+                top: -bleedY,
+                right: -bleedX,
+                bottom: -bleedY,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 420),
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  transitionBuilder: (child, animation) =>
+                      FadeTransition(opacity: animation, child: child),
+                  child: Image.asset(
+                    WallpaperService.items[_wallpaperIndex].asset,
+                    key: ValueKey(_wallpaperIndex),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -344,19 +358,22 @@ class _ProfileScreenState extends State<ProfileScreen>
       body: Stack(
         children: [
           if (!isDesktop) _wallpaperBackground(),
-          // Scrim sits directly above the wallpaper: black26 + static grain,
-          // no blur — church-glass frost is texture, not softness. Desktop
-          // keeps its bare cement scaffold.
+          // Two tints above the wallpaper (black26 + a light night wash) with
+          // the grain on top of both. The whole layer clears on hold, so the
+          // revealed picture gets its contrast back. Desktop keeps cement.
           if (!isDesktop)
             Positioned.fill(
               child: IgnorePointer(
-                child: ColoredBox(
-                  color: _scrim,
-                  child: AnimatedOpacity(
-                    opacity: _showWallpaper ? 0 : 1,
-                    duration: _revealDuration,
-                    curve: Curves.easeInOut,
-                    child: const GrainOverlay(),
+                child: AnimatedOpacity(
+                  opacity: _showWallpaper ? 0 : 1,
+                  duration: _revealDuration,
+                  curve: Curves.easeInOut,
+                  child: ColoredBox(
+                    color: _scrim,
+                    child: ColoredBox(
+                      color: YeKe.night.withValues(alpha: 0.1),
+                      child: const GrainOverlay(),
+                    ),
                   ),
                 ),
               ),
@@ -410,7 +427,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           // per panel. The panels' backdrop filters stop seeing the wallpaper
           // while this buffer exists, so the frost drops out with the fade.
           AnimatedOpacity(
-            opacity: _showWallpaper ? 0.1 : 1,
+            opacity: _showWallpaper ? 0.2 : 1,
             duration: _revealDuration,
             curve: Curves.easeInOut,
             child: Center(
@@ -473,12 +490,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 // Anon rows always carry their minted name;
                                 // never show the ANONYMOUS tag on its own.
                                 if (_linked)
-                                  Text(
-                                    '@$_identityText',
-                                    style: _identityTagStyle,
-                                  ),
+                                  Text('@$_identityText', style: _anonTagStyle),
                                 if (!_linked && _identityText.isNotEmpty) ...[
-                                  Text('ANONYMOUS', style: _identityTagStyle),
+                                  Text('ANONYMOUS', style: _anonTagStyle),
                                   Text(_identityText, style: _anonNameStyle),
                                 ],
                               ],
@@ -500,6 +514,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 url: _avatarUrl,
                                 busy: _busy,
                                 onTap: _onAvatarTap,
+                                // Own detector for the part overlapping the
+                                // card, where the wallpaper layer can't win
+                                // the gesture arena. Same idempotent methods.
+                                onLongPress: _startAvatarReveal,
+                                onLongPressEnd: _endAvatarReveal,
+                                onLongPressCancel: _endAvatarReveal,
                               ),
                             ),
                           ),
@@ -668,11 +688,21 @@ class _ProfileScreenState extends State<ProfileScreen>
 /// thing to tap. A tap opens the picker when empty, or the actions sheet when
 /// there's a picture to change or remove.
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.url, required this.busy, required this.onTap});
+  const _Avatar({
+    required this.url,
+    required this.busy,
+    required this.onTap,
+    this.onLongPress,
+    this.onLongPressEnd,
+    this.onLongPressCancel,
+  });
 
   final String? url;
   final bool busy;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onLongPressEnd;
+  final VoidCallback? onLongPressCancel;
 
   static const double _size = 64;
 
@@ -688,6 +718,9 @@ class _Avatar extends StatelessWidget {
 
     return GestureDetector(
       onTap: busy ? null : onTap,
+      onLongPress: busy ? null : onLongPress,
+      onLongPressEnd: busy ? null : (_) => onLongPressEnd?.call(),
+      onLongPressCancel: busy ? null : onLongPressCancel,
       child: Stack(
         alignment: Alignment.center,
         children: [
