@@ -53,4 +53,49 @@ void main() {
       expect(service.load(), 0);
     },
   );
+
+  test('desktop has its own six wallpapers, starting at the brain', () {
+    expect(WallpaperService.deskItems.length, 6);
+    expect(
+      WallpaperService.deskItems.first.asset,
+      'assets/images/desk-brain.webp',
+    );
+    expect(WallpaperService.deskItems[1].border, YeKe.rotom); // cat collage
+    expect(WallpaperService.deskItems[2].border, YeKe.oddish); // glitchy star
+    expect(WallpaperService.deskItems[3].border, YeKe.stand); // goldfish
+    expect(WallpaperService.deskItems[4].border, YeKe.door); // new univ
+    expect(WallpaperService.deskItems[5].border, YeKe.glow); // thermal fish
+  });
+
+  test('desktop and mobile keep separate saved choices', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final service = WallpaperService(prefs);
+    await service.save(1);
+    await service.save(4, desktop: true);
+
+    final reloaded = WallpaperService(await SharedPreferences.getInstance());
+    expect(reloaded.load(), 1);
+    expect(reloaded.load(desktop: true), 4);
+    expect(
+      WallpaperService.forPlatform(true)[reloaded.load(desktop: true)].asset,
+      'assets/images/desk-new-univ.webp',
+    );
+  });
+
+  test('desktop arrows wrap over six, not four', () async {
+    final service = WallpaperService(await SharedPreferences.getInstance());
+
+    expect(service.step(0, -1, desktop: true), 5);
+    expect(service.step(5, 1, desktop: true), 0);
+    expect(service.step(2, 1, desktop: true), 3);
+  });
+
+  test('a stale desktop index falls back to the first desk art', () async {
+    SharedPreferences.setMockInitialValues({
+      WallpaperService.deskStorageKey: 99,
+    });
+    final service = WallpaperService(await SharedPreferences.getInstance());
+
+    expect(service.load(desktop: true), 0);
+  });
 }

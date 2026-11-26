@@ -10,6 +10,7 @@ class YeKeFilters {
 
   /// Tailwind backdrop-blur-md. Used by the frosted panels on the profile.
   static final ImageFilter blurMd = ImageFilter.blur(sigmaX: 12, sigmaY: 12);
+  static final ImageFilter blurSm = ImageFilter.blur(sigmaX: 6, sigmaY: 6);
 }
 
 /// Static speckle for a grainy, frosted-glass look. No blur involved.

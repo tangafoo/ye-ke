@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The anonymous identity token lives in SharedPreferences (flutter_secure_storage).
+     A restore can bring the ciphertext back without its Android Keystore key, leaving
+     it undecryptable — so prefs stay out of every backup/transfer path. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

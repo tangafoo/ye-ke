@@ -31,12 +31,11 @@ enum _City {
   final LatLng center;
 }
 
-enum _PanelTab {
-  copStories('assets/images/mantis-cop.webp'),
-  emitters('assets/images/climate-corpo.webp'),
-  houseboat('assets/images/streets.webp');
+enum _PanelChoice {
+  stories('assets/images/mantis-cop.webp'),
+  range('assets/images/radar-settings.webp');
 
-  const _PanelTab(this.asset);
+  const _PanelChoice(this.asset);
   final String asset;
 }
 
@@ -81,7 +80,7 @@ class _MapScreenState extends State<MapScreen>
       ..forward(from: 0);
   }
 
-  var _radarOpen = true;
+  var _radarFull = false;
   var _busy = false;
   // ignore: unused_field
   List<Ping> _pings = []; // waiting for the ping UI
@@ -263,31 +262,186 @@ class _MapScreenState extends State<MapScreen>
 
   // ----------------------------------------------------- RADAR VIEW
 
-  var _rangeControlsOpened = false;
-  var _tab = _PanelTab.copStories;
-  static const _shownTabs = [_PanelTab.copStories];
-  static const _tabSlots = 3;
+  /// Succinct is the resting state: one selected panel button, the label and
+  /// a still-sweeping mini radar. Full is the 1/4 controls + 3/4 radar layout.
+  var _selection = _PanelChoice.stories;
+  static const _radarTransition = Duration(milliseconds: 300);
 
-  Widget _tabButton(_PanelTab tab) {
-    return Expanded(
-      flex: _tabSlots ~/ _shownTabs.length,
-      child: GestureDetector(
-        onTap: () => setState(() => _tab = tab),
-        child: Container(
-          height: 20,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: _tab == tab ? YeKe.bg1 : YeKe.scaley,
-            border: BoxBorder.fromLTRB(bottom: BorderSide(color: YeKe.night)),
-          ),
-          child: AnimatedPadding(
-            curve: Curves.easeOutExpo,
-            duration: const Duration(milliseconds: 200),
-            padding: EdgeInsets.all(_tab == tab ? 8 : 12),
-            child: Image.asset(tab.asset, width: 42, height: 42),
-          ),
+  void _toggleSelection() => setState(
+    () => _selection = _selection == _PanelChoice.stories
+        ? _PanelChoice.range
+        : _PanelChoice.stories,
+  );
+
+  Widget _panelButton(
+    _PanelChoice choice, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ColoredBox(
+        color: selected ? YeKe.bg1 : YeKe.scaley,
+        child: AnimatedPadding(
+          curve: Curves.easeOutExpo,
+          duration: const Duration(milliseconds: 200),
+          padding: EdgeInsets.all(selected ? 8 : 12),
+          child: Image.asset(choice.asset, width: 42, height: 42),
         ),
       ),
+    );
+  }
+
+  /// One radar, coloured by the selected mode. Both states build the same
+  /// widget, so the sweep never stops across the succinct/full transition.
+  RadarView _radar() => switch (_selection) {
+    _PanelChoice.stories => RadarView(
+      gridColor: YeKe.paint.withValues(alpha: 0.8),
+      dotColor: YeKe.glow,
+    ),
+    _PanelChoice.range => RadarView(
+      gridColor: YeKe.oddish.withValues(alpha: 0.7),
+      sweepColor: YeKe.stand,
+    ),
+  };
+
+  Widget _succinctRadar(double height) {
+    return Stack(
+      key: const ValueKey('radar-succinct'),
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: YeKe.cement),
+        const GrainOverlay(),
+        Row(
+          children: [
+            SizedBox(
+              width: height,
+              height: height,
+              child: _panelButton(
+                _selection,
+                selected: true,
+                onTap: _toggleSelection,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Radar View',
+                    style: TextStyle(
+                      fontFamily: 'Faculty',
+                      fontSize: 16,
+                      color: YeKe.bg1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  // Placeholder until the ledger feeds a real count.
+                  const Text(
+                    '0 police stories found',
+                    style: TextStyle(fontSize: 10, color: YeKe.bg1),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: ClipOval(
+                child: SizedBox.square(
+                  dimension: height - 12,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(color: YeKe.night),
+                    child: _radar(),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _fullRadar() {
+    return Stack(
+      key: const ValueKey('radar-full'),
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: YeKe.cement),
+        const GrainOverlay(),
+        Row(
+          children: [
+            Expanded(
+              flex: 1,
+              child: Column(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: switch (_selection) {
+                      _PanelChoice.stories => _panelButton(
+                        _PanelChoice.stories,
+                        selected: true,
+                        onTap: () =>
+                            setState(() => _selection = _PanelChoice.stories),
+                      ),
+                      _PanelChoice.range => const Center(
+                        child: Text('Range', textAlign: TextAlign.center),
+                      ),
+                    },
+                  ),
+                  Expanded(
+                    child: _panelButton(
+                      _PanelChoice.range,
+                      selected: false,
+                      onTap: _toggleSelection,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 5,
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    height: 24,
+                    child: Center(
+                      child: Text(
+                        'Scanner 1.0 ACAB',
+                        style: TextStyle(
+                          fontFamily: 'Faculty',
+                          color: YeKe.bg1,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 14, 16),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: YeKe.night,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: YeKe.scaley,
+                              offset: const Offset(6, 0),
+                            ),
+                          ],
+                        ),
+                        child: _radar(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -411,6 +565,11 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   Widget build(BuildContext context) {
+    // The first frame can arrive with a zero viewport; keep the slot positive
+    // so the mini radar's square never gets a negative dimension.
+    final fullRadarHeight = MediaQuery.sizeOf(context).height / 3;
+    final succinctHeight = (fullRadarHeight / 4).clamp(64.0, double.infinity);
+
     return ColoredBox(
       color: YeKe.paint,
       child: SafeArea(
@@ -418,167 +577,43 @@ class _MapScreenState extends State<MapScreen>
         child: Column(
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
+              duration: _radarTransition,
               curve: Curves.easeInOut,
-              height: _radarOpen ? MediaQuery.sizeOf(context).height / 3 : 0,
+              // Succinct is exactly one tab-slot tall: a quarter of full.
+              height: _radarFull ? fullRadarHeight : succinctHeight,
               width: double.infinity,
               child: ClipRect(
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 1,
-                      child: Column(
-                        children: [
-                          if (_rangeControlsOpened)
-                            Expanded(
-                              flex: _tabSlots,
-                              child: Text('Range', textAlign: TextAlign.center),
-                            )
-                          else
-                            for (final tab in _shownTabs) _tabButton(tab),
-
-                          Expanded(
-                            key: const ValueKey('radar-settings'),
-                            child: GestureDetector(
-                              onTap: () => setState(
-                                () => _rangeControlsOpened =
-                                    !_rangeControlsOpened,
-                              ),
-                              child: Container(
-                                height: 20,
-                                width: double.infinity,
-                                decoration: BoxDecoration(
-                                  color: YeKe.scaley,
-                                  border: BoxBorder.fromLTRB(
-                                    bottom: BorderSide(color: YeKe.night),
-                                  ),
-                                ),
-                                child: AnimatedPadding(
-                                  curve: Curves.easeOutExpo,
-                                  duration: const Duration(milliseconds: 200),
-                                  padding: EdgeInsets.all(
-                                    _rangeControlsOpened ? 8 : 12,
-                                  ),
-                                  child: Image.asset(
-                                    'assets/images/radar-settings.webp',
-                                    width: 42,
-                                    height: 42,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      flex: 5,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          const ColoredBox(color: YeKe.cement),
-                          const GrainOverlay(),
-                          Column(
-                            children: [
-                              SizedBox(
-                                width: double.infinity,
-                                height: 24,
-                                child: Center(
-                                  child: Text(
-                                    'Scanner 1.0 ACAB',
-                                    style: TextStyle(
-                                      fontFamily: 'Faculty',
-                                      color: YeKe.bg1,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    14,
-                                    16,
-                                  ),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: YeKe.night,
-                                      borderRadius: BorderRadius.circular(16),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: YeKe.scaley,
-                                          offset: const Offset(6, 0),
-                                        ),
-                                      ],
-                                    ),
-                                    child: AnimatedSwitcher(
-                                      duration: const Duration(
-                                        milliseconds: 250,
-                                      ),
-                                      child: switch (_tab) {
-                                        _PanelTab.copStories => RadarView(
-                                          key: ValueKey(_PanelTab.copStories),
-                                          dotColor: YeKe.glow,
-                                          gridColor: YeKe.paint.withValues(
-                                            alpha: 0.8,
-                                          ),
-                                        ),
-                                        _PanelTab.emitters => DecoratedBox(
-                                          key: const ValueKey(
-                                            _PanelTab.emitters,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF071C21),
-                                            borderRadius: BorderRadius.circular(
-                                              16,
-                                            ),
-                                          ),
-                                          child: RadarView(
-                                            gridColor: YeKe.oddish.withValues(
-                                              alpha: 0.7,
-                                            ),
-                                            sweepColor: YeKe.stand,
-                                          ),
-                                        ),
-                                        _PanelTab.houseboat => DecoratedBox(
-                                          key: ValueKey(_PanelTab.houseboat),
-                                          decoration: BoxDecoration(
-                                            color: YeKe.bg1,
-                                            borderRadius: BorderRadius.circular(
-                                              16,
-                                            ),
-                                          ),
-                                          child: RadarView(
-                                            gridColor: YeKe.stand.withValues(
-                                              alpha: 0.7,
-                                            ),
-                                            sweepColor: YeKe.rotom,
-                                            dotColor: YeKe.door,
-                                          ),
-                                        ),
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: AnimatedSwitcher(
+                  duration: _radarTransition,
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  transitionBuilder: (child, animation) {
+                    // One slide for the whole panel — no per-part choreography.
+                    final from = _radarFull
+                        ? const Offset(0, 1)
+                        : const Offset(0, -1);
+                    return SlideTransition(
+                      position: Tween<Offset>(
+                        begin: from,
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: FadeTransition(opacity: animation, child: child),
+                    );
+                  },
+                  child: _radarFull
+                      ? _fullRadar()
+                      : _succinctRadar(succinctHeight),
                 ),
               ),
             ),
             GestureDetector(
-              onTap: () => setState(() => _radarOpen = !_radarOpen),
+              onTap: () => setState(() => _radarFull = !_radarFull),
               child: Container(
                 width: double.infinity,
                 color: YeKe.dusky,
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Icon(
-                  _radarOpen
+                  _radarFull
                       ? Icons.keyboard_arrow_up
                       : Icons.keyboard_arrow_down,
                   size: 16,

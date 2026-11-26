@@ -21,6 +21,8 @@ class YeKe {
   static const stand = Color(0xFFFFC24B); // amber
   static const paint = Color(0xFF76ABAE);
   static const night = Color(0xFF303841);
+  static const pancham = Color(0xFF4A4A4A);
+  static const cream = Color(0xFFEBE2CC);
   static const leather = Color(0xFF7D7463);
   static const paper = Color(0xFFF4E0B9);
   static const cement = Color(0xFFA8A196);
