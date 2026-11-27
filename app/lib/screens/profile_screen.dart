@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,6 +10,7 @@ import '../api/avatar_client.dart';
 import '../widgets/anchored_dropdown.dart';
 import '../config.dart';
 import '../services/avatar_state.dart';
+import '../services/location_state.dart';
 import '../services/identity_service.dart';
 import '../services/wallpaper_service.dart';
 import '../theme/filters.dart';
@@ -17,9 +20,6 @@ import '../theme/ye_ke.dart';
 /// below the 38% that would start flattening the art. A plain ColoredBox, not
 /// an Opacity widget: fractional Opacity needs an offscreen buffer.
 const _scrim = Colors.black26;
-
-WallpaperService? _wallpaper;
-int _wallpaperIndex = 0;
 
 bool? _desktop;
 
@@ -149,6 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   WallpaperService? _wallpaper;
   int _wallpaperIndex = 0;
+  bool _locBusy = false;
 
   /// The Saved panel's edge follows the wallpaper, but half a second late —
   /// the picture lands first, then the chrome catches up.
@@ -165,6 +166,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   void initState() {
     super.initState();
     _load();
+    LocationState.refresh();
   }
 
   @override
@@ -189,6 +191,49 @@ class _ProfileScreenState extends State<ProfileScreen>
       // A restored choice has no transition — apply its border immediately.
       _savedBorder = WallpaperService.forPlatform(desktop)[index].border;
     });
+  }
+
+  static String _locLabel(
+    LocationPermission? p,
+    bool service,
+    LocationAccuracyStatus? acc,
+  ) {
+    if (!LocationState.isGranted(p)) {
+      return switch (p) {
+        LocationPermission.deniedForever => 'Not shared',
+        LocationPermission.unableToDetermine => 'Status Unavailable',
+        _ => 'Off',
+      };
+    }
+
+    if (!service) return 'On - device off';
+    if (acc == LocationAccuracyStatus.reduced) return 'On (approximate)';
+    return 'On';
+  }
+
+  Future<void> _toggleLocation(bool on) async {
+    if (_locBusy) return;
+    setState(() => _locBusy = true);
+    HapticFeedback.selectionClick();
+
+    try {
+      if (on) {
+        final p = await Geolocator.requestPermission();
+
+        if (p == LocationPermission.deniedForever) {
+          LocationState.permission.value = p;
+          await Geolocator.openAppSettings();
+        } else {
+          await LocationState.refresh();
+        }
+      } else {
+        await Geolocator.openAppSettings();
+      }
+    } catch (e) {
+      debugPrint('location toggle failed: $e');
+    }
+
+    if (mounted) setState(() => _locBusy = false);
   }
 
   /// The arrows move the index and remember it locally; nothing hits the DB.
@@ -647,7 +692,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                           ),
                           child: CircleAvatar(
                             radius: 20,
-                            backgroundColor: YeKe.pancham,
+                            backgroundColor: YeKe.pancham.withValues(
+                              alpha: 0.9,
+                            ),
                             child: Image.asset(
                               'assets/images/saved-flag.webp',
                               width: 25,
@@ -742,7 +789,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     ),
                                     child: CircleAvatar(
                                       radius: 20,
-                                      backgroundColor: YeKe.pancham,
+                                      backgroundColor: YeKe.pancham.withValues(
+                                        alpha: 0.9,
+                                      ),
                                       child: Image.asset(
                                         'assets/images/gear.webp',
                                         width: 22,
@@ -755,114 +804,210 @@ class _ProfileScreenState extends State<ProfileScreen>
                               ),
 
                               const SizedBox(height: 16),
-                              Row(
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 8,
                                 children: [
-                                  Expanded(
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 12,
-                                      runSpacing: 12,
-                                      children: [
-                                        Container(
-                                          color: YeKe.pancham,
-                                          child: const Padding(
-                                            padding:
-                                                EdgeInsetsGeometry.fromLTRB(
-                                                  3,
-                                                  2,
-                                                  1,
-                                                  2,
-                                                ),
-                                            child: Text(
-                                              'Change wallpaper',
-                                              style: TextStyle(
-                                                fontFamily: 'Faculty',
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w800,
-                                                color: YeKe.white,
-                                                letterSpacing: 1.1,
-                                              ),
-                                            ),
-                                          ),
+                                  Container(
+                                    color: YeKe.pancham.withValues(alpha: 0.7),
+                                    child: const Padding(
+                                      padding: EdgeInsetsGeometry.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      child: Text(
+                                        'Location',
+                                        style: TextStyle(
+                                          fontFamily: 'Faculty',
+                                          fontSize: 14,
+
+                                          color: YeKe.white,
+                                          letterSpacing: 1.1,
                                         ),
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            16,
-                                          ),
-                                          child: BackdropFilter(
-                                            filter: YeKeFilters.blurMd,
+                                      ),
+                                    ),
+                                  ),
+                                  ListenableBuilder(
+                                    listenable: Listenable.merge([
+                                      LocationState.permission,
+                                      LocationState.deviceLocationOn,
+                                      LocationState.accuracy,
+                                    ]),
+                                    builder: (context, _) {
+                                      final permission =
+                                          LocationState.permission.value;
+                                      final locationShared =
+                                          LocationState.deviceLocationOn.value;
+                                      final accuracy =
+                                          LocationState.accuracy.value;
+
+                                      return Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          GestureDetector(
+                                            onTap:
+                                                LocationState.isGranted(
+                                                      permission,
+                                                    ) &&
+                                                    !locationShared
+                                                ? () async {
+                                                    try {
+                                                      await Geolocator.openLocationSettings();
+                                                    } catch (e) {
+                                                      debugPrint(
+                                                        'openLocationSettings failed: $e',
+                                                      );
+                                                    }
+                                                  }
+                                                : null,
                                             child: Container(
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.2,
+                                              color: YeKe.bg1,
+                                              child: Padding(
+                                                padding:
+                                                    EdgeInsetsGeometry.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 2,
+                                                    ),
+                                                child: Text(
+                                                  _locLabel(
+                                                    permission,
+                                                    locationShared,
+                                                    accuracy,
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontFamily: 'Faculty',
+                                                    fontSize: 14,
+                                                    color: YeKe.white,
+                                                  ),
                                                 ),
-                                                borderRadius:
-                                                    BorderRadius.circular(40),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  IconButton(
-                                                    onPressed: () =>
-                                                        _cycleWallpaper(-1),
-                                                    padding: EdgeInsets.zero,
-                                                    constraints:
-                                                        const BoxConstraints(),
-                                                    visualDensity:
-                                                        VisualDensity.compact,
-                                                    icon: const Icon(
-                                                      Icons.chevron_left,
-                                                      color: Color(0xFF000000),
-                                                      size: 28,
-                                                    ),
-                                                  ),
-                                                  AnimatedSwitcher(
-                                                    duration: const Duration(
-                                                      milliseconds: 300,
-                                                    ),
-                                                    transitionBuilder:
-                                                        (
-                                                          child,
-                                                          animation,
-                                                        ) => ScaleTransition(
-                                                          scale: animation,
-                                                          child: FadeTransition(
-                                                            opacity: animation,
-                                                            child: child,
-                                                          ),
-                                                        ),
-                                                    child: ClipOval(
-                                                      key: ValueKey(index),
-                                                      child: Image.asset(
-                                                        wallpapers[index].asset,
-                                                        width: 30,
-                                                        height: 30,
-                                                        fit: BoxFit.cover,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  IconButton(
-                                                    onPressed: () =>
-                                                        _cycleWallpaper(1),
-                                                    padding: EdgeInsets.zero,
-                                                    constraints:
-                                                        const BoxConstraints(),
-                                                    visualDensity:
-                                                        VisualDensity.compact,
-                                                    icon: const Icon(
-                                                      Icons.chevron_right,
-                                                      color: Color(0xFF000000),
-                                                      size: 28,
-                                                    ),
-                                                  ),
-                                                ],
                                               ),
                                             ),
                                           ),
+                                          const SizedBox(width: 6),
+                                          Switch(
+                                            value: LocationState.isGranted(
+                                              permission,
+                                            ),
+                                            onChanged: _locBusy
+                                                ? null
+                                                : _toggleLocation,
+                                            activeThumbColor: YeKe.cream,
+                                            activeTrackColor: YeKe.rotom,
+                                            inactiveThumbColor: YeKe.cream,
+                                            inactiveTrackColor: YeKe.pancham,
+                                            trackOutlineColor:
+                                                const WidgetStatePropertyAll(
+                                                  Colors.transparent,
+                                                ),
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize
+                                                    .shrinkWrap,
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: [
+                                  Container(
+                                    color: YeKe.pancham.withValues(alpha: 0.7),
+                                    child: const Padding(
+                                      padding: EdgeInsetsGeometry.fromLTRB(
+                                        3,
+                                        2,
+                                        1,
+                                        2,
+                                      ),
+                                      child: Text(
+                                        'Change wallpaper',
+                                        style: TextStyle(
+                                          fontFamily: 'Faculty',
+                                          fontSize: 14,
+                                          color: YeKe.white,
+                                          letterSpacing: 1.1,
                                         ),
-                                      ],
+                                      ),
+                                    ),
+                                  ),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: BackdropFilter(
+                                      filter: YeKeFilters.blurMd,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: YeKe.bg1.withValues(
+                                            alpha: 0.2,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            40,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              onPressed: () =>
+                                                  _cycleWallpaper(-1),
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.chevron_left,
+                                                color: YeKe.cream,
+                                                size: 28,
+                                              ),
+                                            ),
+                                            AnimatedSwitcher(
+                                              duration: const Duration(
+                                                milliseconds: 300,
+                                              ),
+                                              transitionBuilder:
+                                                  (child, animation) =>
+                                                      ScaleTransition(
+                                                        scale: animation,
+                                                        child: FadeTransition(
+                                                          opacity: animation,
+                                                          child: child,
+                                                        ),
+                                                      ),
+                                              child: ClipOval(
+                                                key: ValueKey(index),
+                                                child: Image.asset(
+                                                  wallpapers[index].asset,
+                                                  width: 30,
+                                                  height: 30,
+                                                  fit: BoxFit.cover,
+                                                ),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              onPressed: () =>
+                                                  _cycleWallpaper(1),
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.chevron_right,
+                                                color: YeKe.cream,
+                                                size: 28,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -927,22 +1072,34 @@ class _Avatar extends StatelessWidget {
             if (url == null)
               placeholder
             else
-              ClipOval(
-                child: Image.network(
-                  url!,
-                  width: _size,
-                  height: _size,
-                  fit: BoxFit.cover,
-                  // The server's avatar is already 256 px; decode at 2x the
-                  // circle so it stays sharp without holding a full-size frame.
-                  cacheWidth: (_size * 2).round(),
-                  // Never render a blank hole while the bytes are in flight (or
-                  // a dead URL is hanging). Same circle as the empty state.
-                  loadingBuilder: (_, child, progress) {
-                    if (progress == null) return child;
-                    return placeholder;
-                  },
-                  errorBuilder: (_, __, ___) => placeholder,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: YeKeFilters.blurMd,
+                  child: Container(
+                    width: _size + 12,
+                    height: _size + 12,
+                    color: Colors.white.withValues(alpha: 0.2),
+                    padding: EdgeInsets.all(12),
+                    child: ClipOval(
+                      child: Image.network(
+                        url!,
+                        width: _size,
+                        height: _size,
+                        fit: BoxFit.cover,
+                        // The server's avatar is already 256 px; decode at 2x the
+                        // circle so it stays sharp without holding a full-size frame.
+                        cacheWidth: (_size * 2).round(),
+                        // Never render a blank hole while the bytes are in flight (or
+                        // a dead URL is hanging). Same circle as the empty state.
+                        loadingBuilder: (_, child, progress) {
+                          if (progress == null) return child;
+                          return placeholder;
+                        },
+                        errorBuilder: (_, __, ___) => placeholder,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             if (busy)

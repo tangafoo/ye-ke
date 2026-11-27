@@ -16,7 +16,7 @@ const _menuItems = <MenuItem>[
   MenuItem('Profile', 'assets/images/user-icon.webp'),
 ];
 
-const _barHeight = 64.0;
+const kBottomBarHeight = 64.0;
 const _livestreamBtnHeight = 80.0;
 
 class BottomBar extends StatelessWidget {
@@ -35,7 +35,7 @@ class BottomBar extends StatelessWidget {
         bottom: MediaQuery.viewPaddingOf(context).bottom,
       ),
       child: Container(
-        height: _barHeight,
+        height: kBottomBarHeight,
         decoration: const BoxDecoration(
           color: YeKe.bg1,
           border: Border(top: BorderSide(color: YeKe.rotom, width: 4)),

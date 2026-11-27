@@ -2,6 +2,34 @@
 
 Everything Claude wrote into the repo (DE). Newest first. File → what it does.
 
+## 2026-11-25 · Desktop wallpapers live
+
+| File | Feature |
+|---|---|
+| `app/lib/services/wallpaper_service.dart` | Added `deskItems` (6 landscape `desk-*.webp`, brain first) plus `forPlatform(bool)`. `load`/`save`/`step` take `desktop:` and use a separate `yk_desk_wallpaper_index` key, so a desktop choice never clobbers the mobile one. Border per desk art: brain `mussandea`, cat `rotom`, glitchy star `oddish`, goldfish `stand`, new univ `door`, thermal fish `glow` |
+| `app/lib/screens/profile_screen.dart` | Removed the desktop gate: both platforms now get the wallpaper, scrim+grain, hold-to-reveal tilt, and the Change wallpaper picker. Load/cycle/border use the platform's list and key. A saved desktop index is clamped when the window crosses the 600px cut-off so a web resize can't index the shorter mobile list |
+| `app/test/wallpaper_service_test.dart` | 4 new tests: six desk art + borders, separate saved choices, six-way arrow wrap, stale desk index fallback |
+| `PENDING_LEDGER.md` | Removed the completed "Desktop wallpapers — 4 needed" note |
+
+`flutter analyze` clean, `flutter test` 28/28, `flutter build apk --debug` ✓.
+
+## 2026-11-25 · Radar succinct/full
+
+| File | Feature |
+|---|---|
+| `app/lib/screens/map_screen.dart` | Replaced open/closed with **succinct/full** (starts succinct). Succinct = one selected panel button (mantis or range/flower, tap toggles) + `Radar View` (16) + `0 police stories found` (10, placeholder) + a small, still-sweeping round radar at the right; its height is 1/4 of full (`screenH/12` vs `screenH/3`). Full keeps the 1/4 controls + 3/4 radar layout, with the selection carried over: range keeps the Range indicator and hides the mantis, mantis keeps the tab. The whole state swap is one synchronized `AnimatedContainer` height + `AnimatedSwitcher` slide/fade (300 ms), so no per-component choreography. `_PanelTab` collapsed to `_PanelChoice {stories, range}`; `_radar()` builds the same `RadarView` in both states so the sweep keeps running |
+
+`flutter analyze` clean, `flutter test` 24/24, `flutter build apk --debug` ✓. Caught on a live `flutter run`: the first frame can report a zero viewport, so the mini radar's `height - 12` produced negative constraints — `succinctHeight` is now clamped to 64 px min. Verified on emulator: succinct shows the selected button + label + live mini radar; expanding keeps the selection (range shows the Range indicator, mantis hidden) and the sweep keeps running. Knobs: `_radarTransition`, the two `MediaQuery` height divisors, mini-radar inset (`height - 12`) and the 16/10 text sizes.
+
+## 2026-11-25 · Keep the identity token out of backups
+
+| File | Feature |
+|---|---|
+| `app/android/app/src/main/AndroidManifest.xml` | `<application>` now sets `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules="@xml/data_extraction_rules"`. The `yk_token` lives in SharedPreferences; a restore can bring back that ciphertext without its Android Keystore key, which is what produced the repeated `EncryptedSharedPreferences initialization failed … decryption failed` log. Also matches the design: wipe the app and the anonymous id is gone |
+| `app/android/app/src/main/res/xml/data_extraction_rules.xml` | New: excludes `sharedpref` (`path="."`) from both `<cloud-backup>` and `<device-transfer>` — some OEM skins still do D2D transfers even with `allowBackup="false"` |
+
+`flutter analyze` clean, `flutter test` 24/24, `flutter build apk --debug` ✓. Merged manifest verified to carry all three attributes. The stale Tink keysets already on a device still need a one-time `adb shell pm clear com.byakugan.byakugan` (user-run) to stop the log.
+
 ## 2026-11-25 · Reveal opacity 10% → 20%
 
 | File | Feature |

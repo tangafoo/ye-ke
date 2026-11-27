@@ -10,10 +10,12 @@ import 'dart:ui' show ImageFilter;
 
 import '../models/ping.dart';
 import '../widgets/radar_view.dart';
+import '../widgets/bottom_bar.dart';
 import '../api/ping_client.dart';
 import '../api/scan_client.dart';
 import '../config.dart';
 import '../services/identity_service.dart';
+import '../services/location_state.dart';
 import '../theme/filters.dart';
 import '../theme/ye_ke.dart';
 
@@ -101,48 +103,93 @@ class _MapScreenState extends State<MapScreen>
 
   Timer? _citySelectorTimer;
 
+  var _resolving = false;
+  var _pendingResolve = false;
+
   @override
   void initState() {
     super.initState();
+    LocationState.permission.addListener(_onLocationSignal);
+    LocationState.deviceLocationOn.addListener(_onLocationSignal);
+    _resolveStart();
+  }
+
+  void _onLocationSignal() {
+    final live = LocationState.granted && LocationState.deviceLocationOn.value;
+
+    if (!live) {
+      _currentLocSub?.cancel();
+      _currentLocSub = null;
+
+      if (_currentLoc != null && mounted) setState(() => _currentLoc = null);
+      return;
+    }
+
+    if (_currentLoc != null) return;
     _resolveStart();
   }
 
   Future<Position?> _lastKnown() async {
     try {
       // I guess this is a separate thing from the 4 LatLng selector. preserve this.
-      return await Geolocator.getLastKnownPosition();
+      return await Geolocator.getLastKnownPosition().timeout(
+        const Duration(seconds: 3),
+      );
     } catch (_) {
       return null;
     }
   }
 
   Future<void> _resolveStart() async {
+    if (_resolving) {
+      _pendingResolve = true;
+      return;
+    }
+
+    _resolving = true;
+    try {
+      await _resolveStartInner();
+    } finally {
+      _resolving = false;
+      if (_pendingResolve) {
+        _pendingResolve = false;
+        if (_currentLoc == null) _resolveStart();
+      }
+    }
+  }
+
+  Future<void> _resolveStartInner() async {
     LatLng? center;
 
     try {
-      final p = await Geolocator.checkPermission();
-      if (p == LocationPermission.whileInUse ||
-          p == LocationPermission.always) {
-        final pos =
-            await _lastKnown() ??
-            await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(
-                timeLimit: Duration(seconds: 5),
-              ),
-            );
-
-        center = LatLng(pos.latitude, pos.longitude);
-        _currentLoc = center;
-        _currentLocSub =
+      final p = await LocationState.refresh();
+      if (LocationState.isGranted(p)) {
+        _currentLocSub ??=
             Geolocator.getPositionStream(
-              locationSettings: const LocationSettings(distanceFilter: 5),
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.medium,
+                distanceFilter: 5,
+              ),
             ).listen((pos) {
-              if (mounted) {
-                setState(
-                  () => _currentLoc = LatLng(pos.latitude, pos.longitude),
-                );
-              }
+              if (!mounted) return;
+              setState(() => _currentLoc = LatLng(pos.latitude, pos.longitude));
             }, onError: (_) {});
+
+        try {
+          final pos =
+              await _lastKnown() ??
+              await Geolocator.getCurrentPosition(
+                locationSettings: const LocationSettings(
+                  accuracy: LocationAccuracy.medium,
+                  timeLimit: Duration(seconds: 15),
+                ),
+              );
+
+          center = LatLng(pos.latitude, pos.longitude);
+          _currentLoc = center;
+        } catch (e) {
+          debugPrint('could not get current position: $e');
+        }
       }
     } catch (e) {
       debugPrint('location permission not granted: $e');
@@ -256,6 +303,9 @@ class _MapScreenState extends State<MapScreen>
     _citySelectorTimer?.cancel();
     _currentLocSub?.cancel();
     _moveAnim.dispose();
+
+    LocationState.permission.removeListener(_onLocationSignal);
+    LocationState.deviceLocationOn.removeListener(_onLocationSignal);
 
     super.dispose();
   }
@@ -567,6 +617,9 @@ class _MapScreenState extends State<MapScreen>
   Widget build(BuildContext context) {
     // The first frame can arrive with a zero viewport; keep the slot positive
     // so the mini radar's square never gets a negative dimension.
+    final isDesktop = MediaQuery.sizeOf(context).width > 600;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
     final fullRadarHeight = MediaQuery.sizeOf(context).height / 3;
     final succinctHeight = (fullRadarHeight / 4).clamp(64.0, double.infinity);
 
@@ -766,7 +819,10 @@ class _MapScreenState extends State<MapScreen>
                         Positioned(
                           right: 12,
                           // Clear the 64 px nav bar plus its indicator inset.
-                          bottom: 96 + MediaQuery.viewPaddingOf(context).bottom,
+                          bottom:
+                              kBottomBarHeight +
+                              bottomInset +
+                              (isDesktop ? 12.0 : 32.0),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
