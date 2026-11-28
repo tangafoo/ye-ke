@@ -3,10 +3,12 @@ import 'dart:ui';
 
 import 'package:byakugan/screens/profile_copy.dart';
 import 'package:byakugan/services/notification_state.dart';
+import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
 import 'package:byakugan/widgets/bottom_toast.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -82,7 +84,58 @@ class _ProfileScreenState extends State<ProfileScreen>
   );
   Tween<Offset> _tiltTween = ConstantTween(Offset.zero);
   Offset? _tiltOrigin;
-  bool _holdIsAvatar = false;
+
+  Timer? _holdTimer;
+  Offset? _holdStart;
+
+  static const _holdDelay = Duration(milliseconds: 500);
+  static const _holdMoveSlop = 24.0;
+
+  void _cancelHoldWallpaperReveal() {
+    _holdTimer?.cancel();
+    _holdStart = null;
+  }
+
+  void _updateTiltAt(Offset global) {
+    final origin = _tiltOrigin ?? global;
+
+    final size = MediaQuery.sizeOf(context);
+    final dx = (global.dx - origin.dx) / (size.width / 2);
+    final dy = (global.dy - origin.dy) / (size.height / 2);
+
+    _setTilt(Offset(dx.clamp(-1.0, 1.0), dy.clamp(-1.0, 1.0)));
+  }
+
+  void _onHoldDown(PointerDownEvent e) {
+    if (e.buttons != kPrimaryButton) return;
+
+    _cancelHoldWallpaperReveal();
+
+    final origin = e.localPosition;
+    _holdStart = origin;
+    _holdTimer = Timer(_holdDelay, () {
+      if (!mounted || _holdStart == null) return;
+      _tiltOrigin = origin;
+      _setTilt(Offset.zero);
+      setState(() => _showWallpaper = true);
+    });
+  }
+
+  void _onHoldMove(PointerMoveEvent e) {
+    final start = _holdStart;
+    if (start == null) return;
+    if (_showWallpaper) {
+      _updateTiltAt(e.localPosition);
+    } else if ((e.localPosition - start).distance > _holdMoveSlop) {
+      _cancelHoldWallpaperReveal();
+    }
+  }
+
+  void _onHoldUp(_) {
+    final revealing = _showWallpaper;
+    _cancelHoldWallpaperReveal();
+    if (revealing) _endReveal();
+  }
 
   void _setTilt(Offset target) {
     final current = _tiltTween.evaluate(_tiltCurve);
@@ -91,11 +144,6 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _endReveal() {
-    if (_holdIsAvatar) {
-      _holdIsAvatar = false;
-      _endAvatarReveal();
-      return;
-    }
     _tiltOrigin = null;
     _setTilt(Offset.zero);
     if (mounted) setState(() => _showWallpaper = false);
@@ -148,6 +196,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _avatarRevealEntry?.remove();
     _avatarRevealCtl.dispose();
     _tiltCtl.dispose();
+    _cancelHoldWallpaperReveal();
     super.dispose();
   }
 
@@ -157,6 +206,9 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   WallpaperService? _wallpaper;
   int _wallpaperIndex = 0;
+
+  QuickActionService? _quickAction;
+  int _quickActionIndex = 0;
 
   bool _notifBusy = false;
   bool _locBusy = false;
@@ -190,7 +242,15 @@ class _ProfileScreenState extends State<ProfileScreen>
   static const _borderFade = Duration(milliseconds: 400);
   static const _cardMaxWidth = 560.0;
 
-  static const _overhang = 28.0;
+  static const _changeButtonDx = 8.0;
+  static const _changeButtonDy = 4.0;
+
+  static const _avatarTopOverhang = 24.0;
+  final double _avatarSize = 64.0;
+  static double _avatarRightOverhang(bool desktop) =>
+      (desktop ? 28.0 : 8.0) + _changeButtonDx;
+
+  static const _changeButtonSize = 32.0;
 
   Timer? _borderTimer;
   Color _savedBorder = WallpaperService.items.first.border;
@@ -199,6 +259,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   void initState() {
     super.initState();
     _load();
+    _loadQuickAction();
     LocationState.refresh();
     NotificationState.refresh();
   }
@@ -225,6 +286,26 @@ class _ProfileScreenState extends State<ProfileScreen>
       // A restored choice has no transition — apply its border immediately.
       _savedBorder = WallpaperService.forPlatform(desktop)[index].border;
     });
+  }
+
+  Future<void> _loadQuickAction() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+
+    final service = QuickActionService(prefs);
+    setState(() {
+      _quickAction = service;
+      _quickActionIndex = service.load();
+    });
+  }
+
+  void _cycleQuickAction(int delta) {
+    final service = _quickAction;
+    if (service == null) return;
+
+    final next = service.step(_quickActionIndex, delta);
+    setState(() => _quickActionIndex = next);
+    unawaited(service.save(next));
   }
 
   static String _locLabel(
@@ -499,7 +580,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 child: ColoredBox(
                   color: _scrim,
                   child: ColoredBox(
-                    color: YeKe.night.withValues(alpha: 0.3),
+                    color: YeKe.night.withValues(alpha: 0.4),
                     child: const GrainOverlay(),
                   ),
                 ),
@@ -509,43 +590,12 @@ class _ProfileScreenState extends State<ProfileScreen>
           // Hold-only hit layer, below the content so its widgets still win
           // the gesture arena. Empty wallpaper area reaches this detector.
           Positioned.fill(
-            child: GestureDetector(
+            child: Listener(
               behavior: HitTestBehavior.opaque,
-              onLongPressStart: (details) {
-                // One detector for the whole screen: decide by where the
-                // finger landed, so holding the avatar can't also reveal the
-                // wallpaper underneath it.
-                final box =
-                    _avatarAnchorKey.currentContext?.findRenderObject()
-                        as RenderBox?;
-                final avatarRect = box == null
-                    ? null
-                    : box.localToGlobal(Offset.zero) & box.size;
-                if (avatarRect != null &&
-                    avatarRect.contains(details.globalPosition)) {
-                  _holdIsAvatar = true;
-                  _startAvatarReveal();
-                  return;
-                }
-                _holdIsAvatar = false;
-                // Anchor at the finger, not screen centre: the tilt grows
-                // from wherever the hold began instead of jumping on the
-                // first move update.
-                _tiltOrigin = details.globalPosition;
-                _setTilt(Offset.zero);
-                setState(() => _showWallpaper = true);
-              },
-              onLongPressMoveUpdate: (details) {
-                final origin = _tiltOrigin ?? details.globalPosition;
-                final size = MediaQuery.sizeOf(context);
-                final dx =
-                    (details.globalPosition.dx - origin.dx) / (size.width / 2);
-                final dy =
-                    (details.globalPosition.dy - origin.dy) / (size.height / 2);
-                _setTilt(Offset(dx.clamp(-1.0, 1.0), dy.clamp(-1.0, 1.0)));
-              },
-              onLongPressEnd: (_) => _endReveal(),
-              onLongPressCancel: _endReveal,
+              onPointerDown: _onHoldDown,
+              onPointerMove: _onHoldMove,
+              onPointerUp: _onHoldUp,
+              onPointerCancel: _onHoldUp,
             ),
           ),
           // ONE fade for the whole subtree: one intermediate buffer, not one
@@ -568,13 +618,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                     },
                   ),
                   child: SingleChildScrollView(
+                    hitTestBehavior: HitTestBehavior.translucent,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         minHeight: viewport.maxHeight,
                       ),
                       child: Padding(
                         padding: EdgeInsets.only(
-                          top: 50,
+                          top: 50 - _avatarTopOverhang,
                           bottom:
                               kBottomBarHeight +
                               MediaQuery.viewPaddingOf(context).bottom +
@@ -597,7 +648,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     constraints: BoxConstraints(
                                       maxWidth:
                                           _cardMaxWidth +
-                                          (isDesktop ? _overhang : 0),
+                                          _avatarRightOverhang(isDesktop),
                                     ),
                                     child: Stack(
                                       // Default is hardEdge, which would slice the avatar.
@@ -607,7 +658,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                                         // centre y=8, radius 32 → bottom edge at y=40.
                                         Padding(
                                           padding: EdgeInsets.only(
-                                            right: isDesktop ? 24 : 0,
+                                            top: _avatarTopOverhang,
+                                            right: _avatarRightOverhang(
+                                              isDesktop,
+                                            ),
                                           ),
                                           child: Container(
                                             width: double.infinity,
@@ -662,8 +716,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                         ),
 
                                         Positioned(
-                                          top: -24,
-                                          right: isDesktop ? -16 : -8,
+                                          top: 0,
+                                          right: 0,
                                           // Cross-fade with the overlay copy: as the big one
                                           // grows, this one goes, so it reads as one avatar.
                                           child: FadeTransition(
@@ -671,8 +725,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                                               _avatarRevealCtl,
                                             ),
                                             child: SizedBox(
-                                              width: isDesktop ? 76 : 64,
-                                              height: isDesktop ? 76 : 64,
+                                              width:
+                                                  _avatarSize + _changeButtonDx,
+                                              height:
+                                                  _avatarSize + _changeButtonDy,
                                               child: Stack(
                                                 clipBehavior: Clip.none,
                                                 children: [
@@ -718,8 +774,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                     ),
                                                   ),
                                                   Positioned(
-                                                    right: isDesktop ? 0 : -6,
-                                                    bottom: isDesktop ? 0 : -12,
+                                                    right: 0,
+                                                    bottom: 0,
                                                     child: IconButton.filled(
                                                       onPressed: _busy
                                                           ? null
@@ -733,9 +789,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                             ),
                                                         foregroundColor:
                                                             YeKe.white,
-                                                        fixedSize: isDesktop
-                                                            ? const Size(10, 10)
-                                                            : const Size(8, 8),
+                                                        fixedSize: const Size(
+                                                          _changeButtonSize,
+                                                          _changeButtonSize,
+                                                        ),
                                                         padding:
                                                             EdgeInsets.zero,
                                                         visualDensity:
@@ -802,10 +859,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                                           ),
                                         ],
                                       ),
-                                      child: CircleAvatar(
-                                        radius: 20,
-                                        backgroundColor: YeKe.pancham
-                                            .withValues(alpha: 0.9),
+                                      child: Container(
+                                        padding: EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          color: Colors.black54,
+                                        ),
                                         child: Image.asset(
                                           'assets/images/saved-flag.webp',
                                           width: 25,
@@ -916,10 +977,15 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                     ),
                                                   ],
                                                 ),
-                                                child: CircleAvatar(
-                                                  radius: 20,
-                                                  backgroundColor: YeKe.pancham
-                                                      .withValues(alpha: 0.9),
+                                                child: Container(
+                                                  padding: EdgeInsets.all(8),
+                                                  decoration: BoxDecoration(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                    color: Colors.black54,
+                                                  ),
                                                   child: Image.asset(
                                                     'assets/images/gear.webp',
                                                     width: 22,
@@ -947,21 +1013,39 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                   Container(
                                                     color: YeKe.pancham
                                                         .withValues(alpha: 0.8),
-                                                    child: const Padding(
+                                                    child: Padding(
                                                       padding:
                                                           EdgeInsetsGeometry.symmetric(
                                                             horizontal: 6,
                                                             vertical: 2,
                                                           ),
-                                                      child: Text(
-                                                        'Link Account',
-                                                        style: TextStyle(
-                                                          fontFamily: 'Faculty',
-                                                          fontSize: 14,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color: YeKe.white,
-                                                          letterSpacing: 1.1,
+                                                      child: TextButton(
+                                                        onPressed: () {},
+                                                        style: TextButton.styleFrom(
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          tapTargetSize:
+                                                              MaterialTapTargetSize
+                                                                  .shrinkWrap,
+                                                          alignment: Alignment
+                                                              .centerLeft,
+                                                          minimumSize:
+                                                              Size.zero,
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                        ),
+                                                        child: Text(
+                                                          'Link Account',
+                                                          style: TextStyle(
+                                                            fontFamily:
+                                                                'Faculty',
+                                                            fontSize: 14,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color: YeKe.white,
+                                                            letterSpacing: 1.1,
+                                                          ),
                                                         ),
                                                       ),
                                                     ),
@@ -1017,6 +1101,98 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                       fontSize: 14,
                                                       color: YeKe.white,
                                                       letterSpacing: 1.1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                                child: BackdropFilter(
+                                                  filter: YeKeFilters.blurMd,
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      color: YeKe.bg1
+                                                          .withValues(
+                                                            alpha: 0.2,
+                                                          ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            40,
+                                                          ),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        IconButton(
+                                                          onPressed: () =>
+                                                              _cycleQuickAction(
+                                                                -1,
+                                                              ),
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                          constraints:
+                                                              const BoxConstraints(),
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          icon: const Icon(
+                                                            Icons.chevron_left,
+                                                            color: YeKe.cream,
+                                                            size: 28,
+                                                          ),
+                                                        ),
+                                                        AnimatedSwitcher(
+                                                          duration:
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    300,
+                                                              ),
+                                                          transitionBuilder:
+                                                              (
+                                                                child,
+                                                                animation,
+                                                              ) => ScaleTransition(
+                                                                scale:
+                                                                    animation,
+                                                                child: FadeTransition(
+                                                                  opacity:
+                                                                      animation,
+                                                                  child: child,
+                                                                ),
+                                                              ),
+                                                          child: Image.asset(
+                                                            key: ValueKey(
+                                                              _quickActionIndex,
+                                                            ),
+                                                            QuickActionService
+                                                                .items[_quickActionIndex]
+                                                                .asset,
+                                                            width: 42,
+                                                            height: 42,
+                                                            fit: BoxFit.contain,
+                                                          ),
+                                                        ),
+                                                        IconButton(
+                                                          onPressed: () =>
+                                                              _cycleQuickAction(
+                                                                1,
+                                                              ),
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                          constraints:
+                                                              const BoxConstraints(),
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          icon: const Icon(
+                                                            Icons.chevron_right,
+                                                            color: YeKe.cream,
+                                                            size: 28,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ),
@@ -1441,6 +1617,7 @@ class _Avatar extends StatelessWidget {
     return MouseRegion(
       cursor: busy ? MouseCursor.defer : SystemMouseCursors.click,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: busy ? null : onTap,
         onLongPress: busy ? null : onLongPress,
         onLongPressEnd: busy ? null : (_) => onLongPressEnd?.call(),

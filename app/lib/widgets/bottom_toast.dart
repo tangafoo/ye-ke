@@ -92,7 +92,7 @@ class _BottomToastState extends State<BottomToast> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: ContentWidth.card),
                 child: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 4, 6),
                   decoration: BoxDecoration(
                     color: YeKe.bg1,
                     borderRadius: BorderRadius.circular(8),

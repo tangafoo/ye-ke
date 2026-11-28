@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:flutter/material.dart';
 import '../theme/ye_ke.dart';
 import 'avatar_badge.dart';
@@ -199,7 +200,22 @@ class _CameraButtonState extends State<CameraButton>
                 child: camera,
               );
             },
-            child: Image.asset('assets/images/camera-icon.webp'),
+            child: ValueListenableBuilder<int>(
+              valueListenable: QuickActionService.index,
+              builder: (_, index, _) => AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) => ScaleTransition(
+                  scale: animation,
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+                child: Image.asset(
+                  QuickActionService.items[index].asset,
+                  key: ValueKey(index),
+                ),
+              ),
+            ),
           ),
         ),
       ),
