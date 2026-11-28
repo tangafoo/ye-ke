@@ -6,10 +6,11 @@ import '../theme/ye_ke.dart';
 /// One wallpaper and the chrome that belongs to it. The border travels with
 /// the picture, so swapping the background swaps the Ledger panel's edge too.
 class Wallpaper {
-  const Wallpaper(this.asset, this.border);
+  const Wallpaper(this.asset, this.border, this.name);
 
   final String asset;
   final Color border;
+  final String name;
 }
 
 /// The profile screen's wallpaper choice. Local-only by decision: no account,
@@ -22,21 +23,29 @@ class WallpaperService {
 
   /// Mobile art, brick first.
   static var items = [
-    Wallpaper('assets/images/brick-wp.webp', YeKe.leather),
-    Wallpaper('assets/images/city-wp.webp', YeKe.stand),
-    Wallpaper('assets/images/sirens-wp.webp', YeKe.door),
-    Wallpaper('assets/images/star-wp.webp', YeKe.astroboy),
+    Wallpaper('assets/images/brick-wp.webp', YeKe.leather, 'Bricks'),
+    Wallpaper('assets/images/city-wp.webp', YeKe.stand, 'Riso'),
+    Wallpaper('assets/images/sirens-wp.webp', YeKe.door, 'Sirens'),
+    Wallpaper(
+      'assets/images/star-wp.webp',
+      YeKe.astroboy,
+      'Cant Stop Twinkling',
+    ),
   ];
 
   /// Desktop gets its own landscape set. Same local-only rule: no account, no
   /// DB, no sync — wipe the app and both platforms start on their first art.
   static var deskItems = [
-    Wallpaper('assets/images/desk-brain.webp', YeKe.mussandea),
-    Wallpaper('assets/images/desk-cat-collage.webp', YeKe.rotom),
-    Wallpaper('assets/images/desk-glitchy-star.webp', YeKe.oddish),
-    Wallpaper('assets/images/desk-goldfishy.webp', YeKe.stand),
-    Wallpaper('assets/images/desk-new-univ.webp', YeKe.door),
-    Wallpaper('assets/images/desk-thermal-fishy.webp', YeKe.glow),
+    Wallpaper('assets/images/desk-brain.webp', YeKe.mussandea, 'Brain'),
+    Wallpaper('assets/images/desk-cat-collage.webp', YeKe.rotom, 'Cat Collage'),
+    Wallpaper(
+      'assets/images/desk-glitchy-star.webp',
+      YeKe.oddish,
+      'Green Screen',
+    ),
+    Wallpaper('assets/images/desk-goldfishy.webp', YeKe.stand, 'Goldfishy'),
+    Wallpaper('assets/images/desk-new-univ.webp', YeKe.door, 'Sirens'),
+    Wallpaper('assets/images/desk-thermal-fishy.webp', YeKe.glow, 'Heatmap'),
   ];
 
   static List<Wallpaper> forPlatform(bool desktop) =>

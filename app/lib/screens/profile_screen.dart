@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:byakugan/screens/profile_copy.dart';
+import 'package:byakugan/screens/quick_actions_copy.dart';
 import 'package:byakugan/services/notification_state.dart';
 import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
 import 'package:byakugan/widgets/bottom_toast.dart';
+import 'package:byakugan/widgets/hover_tooltip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -1052,7 +1054,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                   ),
                                                   Container(
                                                     color: YeKe.stand
-                                                        .withValues(alpha: 0.8),
+                                                        .withValues(
+                                                          alpha: 0.85,
+                                                        ),
                                                     child: Padding(
                                                       padding:
                                                           EdgeInsetsGeometry.symmetric(
@@ -1162,16 +1166,26 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                   child: child,
                                                                 ),
                                                               ),
-                                                          child: Image.asset(
-                                                            key: ValueKey(
-                                                              _quickActionIndex,
-                                                            ),
-                                                            QuickActionService
+                                                          child: HoverTooltip(
+                                                            title: QuickActionsCopy
                                                                 .items[_quickActionIndex]
-                                                                .asset,
-                                                            width: 42,
-                                                            height: 42,
-                                                            fit: BoxFit.contain,
+                                                                .title,
+                                                            subtitle:
+                                                                QuickActionsCopy
+                                                                    .items[_quickActionIndex]
+                                                                    .subtitle,
+                                                            child: Image.asset(
+                                                              key: ValueKey(
+                                                                _quickActionIndex,
+                                                              ),
+                                                              QuickActionService
+                                                                  .items[_quickActionIndex]
+                                                                  .asset,
+                                                              width: 42,
+                                                              height: 42,
+                                                              fit: BoxFit
+                                                                  .contain,
+                                                            ),
                                                           ),
                                                         ),
                                                         IconButton(
@@ -1455,95 +1469,103 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                   ),
                                                 ),
                                               ),
-                                              ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(16),
-                                                child: BackdropFilter(
-                                                  filter: YeKeFilters.blurMd,
-                                                  child: Container(
-                                                    decoration: BoxDecoration(
-                                                      color: YeKe.bg1
-                                                          .withValues(
-                                                            alpha: 0.2,
-                                                          ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            40,
-                                                          ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        IconButton(
-                                                          onPressed: () =>
-                                                              _cycleWallpaper(
-                                                                -1,
-                                                              ),
-                                                          padding:
-                                                              EdgeInsets.zero,
-                                                          constraints:
-                                                              const BoxConstraints(),
-                                                          visualDensity:
-                                                              VisualDensity
-                                                                  .compact,
-                                                          icon: const Icon(
-                                                            Icons.chevron_left,
-                                                            color: YeKe.cream,
-                                                            size: 28,
-                                                          ),
-                                                        ),
-                                                        AnimatedSwitcher(
-                                                          duration:
-                                                              const Duration(
-                                                                milliseconds:
-                                                                    300,
-                                                              ),
-                                                          transitionBuilder:
-                                                              (
-                                                                child,
-                                                                animation,
-                                                              ) => ScaleTransition(
-                                                                scale:
-                                                                    animation,
-                                                                child: FadeTransition(
-                                                                  opacity:
-                                                                      animation,
-                                                                  child: child,
+                                              HoverTooltip(
+                                                title: wallpapers[index].name,
+                                                width: 120,
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  child: BackdropFilter(
+                                                    filter: YeKeFilters.blurMd,
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        color: YeKe.bg1
+                                                            .withValues(
+                                                              alpha: 0.2,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              40,
+                                                            ),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          IconButton(
+                                                            onPressed: () =>
+                                                                _cycleWallpaper(
+                                                                  -1,
                                                                 ),
-                                                              ),
-                                                          child: ClipOval(
-                                                            key: ValueKey(
-                                                              index,
-                                                            ),
-                                                            child: Image.asset(
-                                                              wallpapers[index]
-                                                                  .asset,
-                                                              width: 30,
-                                                              height: 30,
-                                                              fit: BoxFit.cover,
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            constraints:
+                                                                const BoxConstraints(),
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .chevron_left,
+                                                              color: YeKe.cream,
+                                                              size: 28,
                                                             ),
                                                           ),
-                                                        ),
-                                                        IconButton(
-                                                          onPressed: () =>
-                                                              _cycleWallpaper(
-                                                                1,
+                                                          AnimatedSwitcher(
+                                                            duration:
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      300,
+                                                                ),
+                                                            transitionBuilder:
+                                                                (
+                                                                  child,
+                                                                  animation,
+                                                                ) => ScaleTransition(
+                                                                  scale:
+                                                                      animation,
+                                                                  child: FadeTransition(
+                                                                    opacity:
+                                                                        animation,
+                                                                    child:
+                                                                        child,
+                                                                  ),
+                                                                ),
+                                                            child: ClipOval(
+                                                              key: ValueKey(
+                                                                index,
                                                               ),
-                                                          padding:
-                                                              EdgeInsets.zero,
-                                                          constraints:
-                                                              const BoxConstraints(),
-                                                          visualDensity:
-                                                              VisualDensity
-                                                                  .compact,
-                                                          icon: const Icon(
-                                                            Icons.chevron_right,
-                                                            color: YeKe.cream,
-                                                            size: 28,
+                                                              child: Image.asset(
+                                                                wallpapers[index]
+                                                                    .asset,
+                                                                width: 30,
+                                                                height: 30,
+                                                                fit: BoxFit
+                                                                    .cover,
+                                                              ),
+                                                            ),
                                                           ),
-                                                        ),
-                                                      ],
+                                                          IconButton(
+                                                            onPressed: () =>
+                                                                _cycleWallpaper(
+                                                                  1,
+                                                                ),
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            constraints:
+                                                                const BoxConstraints(),
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .chevron_right,
+                                                              color: YeKe.cream,
+                                                              size: 28,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
@@ -1673,16 +1695,18 @@ class _AvatarActions extends StatelessWidget {
 
   static const _optionStyle = TextStyle(
     fontFamily: 'Chelsea',
-    fontSize: 14,
+    fontSize: 13,
     color: Color(0xFF000000),
     fontWeight: FontWeight.w800,
+    letterSpacing: 0.7,
   );
 
   static const _deleteStyle = TextStyle(
     fontFamily: 'Chelsea',
-    fontSize: 14,
+    fontSize: 13,
     color: YeKe.dusky,
     fontWeight: FontWeight.w800,
+    letterSpacing: 0.7,
   );
 
   Widget _action(
@@ -1700,11 +1724,11 @@ class _AvatarActions extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(6),
         onTap: () => Navigator.pop(context, result),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           alignment: Alignment.center,
           decoration: decoration,
           child: Text(label, style: style),
@@ -1733,7 +1757,7 @@ class _AvatarActions extends StatelessWidget {
             const SizedBox(height: 8),
             _action(
               context,
-              label: 'Delete',
+              label: 'Remove',
               style: _deleteStyle,
               fill: YeKe.white.withValues(alpha: 0.9),
               decoration: BoxDecoration(
