@@ -11,6 +11,9 @@ class Breakpoints {
 
   static bool isDesktop(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= compact;
+
+  static bool isiPad(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= expanded;
 }
 
 class ContentWidth {

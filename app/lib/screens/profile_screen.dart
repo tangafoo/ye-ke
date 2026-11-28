@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
+import 'package:byakugan/widgets/bottom_toast.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -153,6 +155,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   WallpaperService? _wallpaper;
   int _wallpaperIndex = 0;
   bool _locBusy = false;
+  bool _toast = false;
 
   /// The Saved panel's edge follows the wallpaper, but half a second late —
   /// the picture lands first, then the chrome catches up.
@@ -230,7 +233,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           await LocationState.refresh();
         }
       } else {
-        await Geolocator.openAppSettings();
+        setState(() => _toast = true);
       }
     } catch (e) {
       debugPrint('location toggle failed: $e');
@@ -1272,6 +1275,18 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
               ),
             ),
+          ),
+          BottomToast(
+            visible: _toast,
+            message: kIsWeb
+                ? 'Turn off location sharing in browser settings'
+                : 'Go to app settings to turn location sharing off',
+            actionLabel: kIsWeb ? 'Dismiss' : 'Go',
+            onAction: () {
+              setState(() => _toast = false);
+              if (!kIsWeb) unawaited(Geolocator.openAppSettings());
+            },
+            onDismiss: () => setState(() => _toast = false),
           ),
         ],
       ),
