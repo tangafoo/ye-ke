@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:byakugan/screens/profile_copy.dart';
+import 'package:byakugan/services/notification_state.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
 import 'package:byakugan/widgets/bottom_toast.dart';
@@ -9,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/avatar_client.dart';
@@ -154,8 +157,32 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   WallpaperService? _wallpaper;
   int _wallpaperIndex = 0;
+
+  bool _notifBusy = false;
   bool _locBusy = false;
+
+  String _toastText = '';
   bool _toast = false;
+  int _toastEpoch = 0;
+
+  void _showToast(String text) {
+    if (!mounted) return;
+
+    setState(() {
+      _toastText = text;
+      _toast = true;
+      _toastEpoch++;
+    });
+  }
+
+  static String _notifLabel(PermissionStatus? s) => switch (s) {
+    null => 'Status unavailable',
+    PermissionStatus.granted ||
+    PermissionStatus.provisional ||
+    PermissionStatus.limited => 'On',
+    PermissionStatus.permanentlyDenied => 'Denied',
+    _ => 'Not set',
+  };
 
   /// The Saved panel's edge follows the wallpaper, but half a second late —
   /// the picture lands first, then the chrome catches up.
@@ -173,6 +200,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     super.initState();
     _load();
     LocationState.refresh();
+    NotificationState.refresh();
   }
 
   @override
@@ -208,7 +236,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       return switch (p) {
         LocationPermission.deniedForever => 'Not shared',
         LocationPermission.unableToDetermine => 'Status Unavailable',
-        _ => 'Off',
+        _ => 'Not set',
       };
     }
 
@@ -228,18 +256,40 @@ class _ProfileScreenState extends State<ProfileScreen>
 
         if (p == LocationPermission.deniedForever) {
           LocationState.permission.value = p;
-          await Geolocator.openAppSettings();
+
+          if (!await openAppSettings()) _showToast(ProfileCopy.locOn);
         } else {
           await LocationState.refresh();
         }
       } else {
-        setState(() => _toast = true);
+        _showToast(ProfileCopy.locOff);
       }
     } catch (e) {
       debugPrint('location toggle failed: $e');
     }
 
     if (mounted) setState(() => _locBusy = false);
+  }
+
+  Future<void> _toggleNotifications(bool on) async {
+    if (_notifBusy) return;
+    setState(() => _notifBusy = true);
+    HapticFeedback.selectionClick();
+
+    try {
+      if (on) {
+        final s = await Permission.notification.request();
+
+        if (!NotificationState.isGranted(s)) _showToast(ProfileCopy.notifOn);
+        await NotificationState.refresh();
+      } else {
+        _showToast(ProfileCopy.notifOff);
+      }
+    } catch (e) {
+      debugPrint('notification toggle failed: $e');
+    }
+
+    if (mounted) setState(() => _notifBusy = false);
   }
 
   /// The arrows move the index and remember it locally; nothing hits the DB.
@@ -449,7 +499,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 child: ColoredBox(
                   color: _scrim,
                   child: ColoredBox(
-                    color: YeKe.night.withValues(alpha: 0.1),
+                    color: YeKe.night.withValues(alpha: 0.3),
                     child: const GrainOverlay(),
                   ),
                 ),
@@ -917,7 +967,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                     ),
                                                   ),
                                                   Container(
-                                                    color: YeKe.stand,
+                                                    color: YeKe.stand
+                                                        .withValues(alpha: 0.8),
                                                     child: Padding(
                                                       padding:
                                                           EdgeInsetsGeometry.symmetric(
@@ -1131,6 +1182,69 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                   ),
                                                 ),
                                               ),
+                                              ListenableBuilder(
+                                                listenable:
+                                                    NotificationState.status,
+                                                builder: (context, _) {
+                                                  final s = NotificationState
+                                                      .status
+                                                      .value;
+
+                                                  return Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Container(
+                                                        color: YeKe.bg1,
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 12,
+                                                                vertical: 2,
+                                                              ),
+                                                          child: Text(
+                                                            _notifLabel(s),
+                                                            style:
+                                                                const TextStyle(
+                                                                  fontFamily:
+                                                                      'Faculty',
+                                                                  fontSize: 14,
+                                                                  color: YeKe
+                                                                      .white,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Switch(
+                                                        value:
+                                                            NotificationState.isGranted(
+                                                              s,
+                                                            ),
+                                                        onChanged: _notifBusy
+                                                            ? null
+                                                            : _toggleNotifications,
+                                                        activeThumbColor:
+                                                            YeKe.cream,
+                                                        activeTrackColor:
+                                                            YeKe.paint,
+                                                        inactiveThumbColor:
+                                                            YeKe.cream,
+                                                        inactiveTrackColor:
+                                                            YeKe.pancham,
+                                                        trackOutlineColor:
+                                                            const WidgetStatePropertyAll(
+                                                              Colors
+                                                                  .transparent,
+                                                            ),
+                                                        materialTapTargetSize:
+                                                            MaterialTapTargetSize
+                                                                .shrinkWrap,
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
+                                              ),
                                             ],
                                           ),
                                           const SizedBox(height: 12),
@@ -1278,13 +1392,12 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
           BottomToast(
             visible: _toast,
-            message: kIsWeb
-                ? 'Turn off location sharing in browser settings'
-                : 'Go to app settings to turn location sharing off',
+            message: _toastText,
+            epoch: _toastEpoch,
             actionLabel: kIsWeb ? 'Dismiss' : 'Go',
             onAction: () {
               setState(() => _toast = false);
-              if (!kIsWeb) unawaited(Geolocator.openAppSettings());
+              if (!kIsWeb) unawaited(openAppSettings());
             },
             onDismiss: () => setState(() => _toast = false),
           ),

@@ -1,10 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme/breakpoints.dart';
 import '../theme/ye_ke.dart';
 import 'bottom_bar.dart';
-
-import 'dart:async';
 
 class BottomToast extends StatefulWidget {
   const BottomToast({
@@ -14,6 +13,7 @@ class BottomToast extends StatefulWidget {
     required this.actionLabel,
     required this.onAction,
     required this.onDismiss,
+    required this.epoch,
   });
 
   final bool visible;
@@ -21,6 +21,7 @@ class BottomToast extends StatefulWidget {
   final String actionLabel;
   final VoidCallback onAction;
   final VoidCallback onDismiss;
+  final int epoch;
 
   @override
   State<BottomToast> createState() => _BottomToastState();
@@ -43,7 +44,9 @@ class _BottomToastState extends State<BottomToast> {
   void didUpdateWidget(BottomToast old) {
     super.didUpdateWidget(old);
 
-    if (widget.visible && !old.visible) {
+    final restart = widget.epoch != old.epoch && widget.visible;
+
+    if (restart || (widget.visible && !old.visible)) {
       _arm();
     } else if (!widget.visible && old.visible) {
       _timer?.cancel();
