@@ -1,3 +1,4 @@
+import 'package:byakugan/theme/breakpoints.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -495,6 +496,83 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
+  Widget _radarPanel(double sucHeight, double fullHeight) {
+    final isDesktop = Breakpoints.isDesktop(context);
+    final screen = MediaQuery.sizeOf(context);
+
+    final width = !isDesktop
+        ? double.infinity
+        : (_radarFull ? screen.width : ContentWidth.chat);
+
+    return Align(
+      alignment: Alignment.topLeft,
+      child: AnimatedContainer(
+        duration: _radarTransition,
+        curve: Curves.easeOut,
+        width: width,
+        margin: _radarFull
+            ? EdgeInsets.zero
+            : EdgeInsets.fromLTRB(12, 12, 0, 0),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(_radarFull ? 0 : 6),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black45,
+              blurRadius: 10,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: _radarTransition,
+              curve: Curves.easeInOut,
+              // Succinct is exactly one tab-slot tall: a quarter of full.
+              height: _radarFull ? fullHeight : sucHeight,
+              child: AnimatedSwitcher(
+                duration: _radarTransition,
+                switchInCurve: Curves.easeInOut,
+                switchOutCurve: Curves.easeInOut,
+                transitionBuilder: (child, animation) {
+                  // One slide for the whole panel — no per-part choreography.
+                  final from = _radarFull
+                      ? const Offset(0, 1)
+                      : const Offset(0, -1);
+                  return SlideTransition(
+                    position: Tween<Offset>(
+                      begin: from,
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: FadeTransition(opacity: animation, child: child),
+                  );
+                },
+                child: _radarFull ? _fullRadar() : _succinctRadar(sucHeight),
+              ),
+            ),
+            GestureDetector(
+              onTap: () => setState(() => _radarFull = !_radarFull),
+              child: Container(
+                width: double.infinity,
+                color: YeKe.dusky,
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Icon(
+                  _radarFull
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 16,
+                  color: YeKe.sub,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ----------------------------------------------------- ACTIONS
 
   LatLng? _tapped;
@@ -617,7 +695,7 @@ class _MapScreenState extends State<MapScreen>
   Widget build(BuildContext context) {
     // The first frame can arrive with a zero viewport; keep the slot positive
     // so the mini radar's square never gets a negative dimension.
-    final isDesktop = MediaQuery.sizeOf(context).width > 600;
+    final isDesktop = Breakpoints.isDesktop(context);
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
     final fullRadarHeight = MediaQuery.sizeOf(context).height / 3;
@@ -627,54 +705,9 @@ class _MapScreenState extends State<MapScreen>
       color: YeKe.paint,
       child: SafeArea(
         bottom: false,
-        child: Column(
+        child: Stack(
           children: [
-            AnimatedContainer(
-              duration: _radarTransition,
-              curve: Curves.easeInOut,
-              // Succinct is exactly one tab-slot tall: a quarter of full.
-              height: _radarFull ? fullRadarHeight : succinctHeight,
-              width: double.infinity,
-              child: ClipRect(
-                child: AnimatedSwitcher(
-                  duration: _radarTransition,
-                  switchInCurve: Curves.easeInOut,
-                  switchOutCurve: Curves.easeInOut,
-                  transitionBuilder: (child, animation) {
-                    // One slide for the whole panel — no per-part choreography.
-                    final from = _radarFull
-                        ? const Offset(0, 1)
-                        : const Offset(0, -1);
-                    return SlideTransition(
-                      position: Tween<Offset>(
-                        begin: from,
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: FadeTransition(opacity: animation, child: child),
-                    );
-                  },
-                  child: _radarFull
-                      ? _fullRadar()
-                      : _succinctRadar(succinctHeight),
-                ),
-              ),
-            ),
-            GestureDetector(
-              onTap: () => setState(() => _radarFull = !_radarFull),
-              child: Container(
-                width: double.infinity,
-                color: YeKe.dusky,
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Icon(
-                  _radarFull
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
-                  size: 16,
-                  color: YeKe.sub,
-                ),
-              ),
-            ),
-            Expanded(
+            Positioned.fill(
               child: _start == null
                   ? const Center(
                       child: CircularProgressIndicator(color: YeKe.rotom),
@@ -948,6 +981,11 @@ class _MapScreenState extends State<MapScreen>
                         ),
                       ],
                     ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              child: _radarPanel(succinctHeight, fullRadarHeight),
             ),
           ],
         ),
