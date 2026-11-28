@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:byakugan/screens/live_screen.dart';
+import 'package:byakugan/theme/breakpoints.dart';
 
 import 'screens/chat_screen.dart';
 import 'screens/location_primer_screen.dart';
@@ -336,7 +337,7 @@ class _AppShellState extends State<AppShell> {
   var _index = 0;
 
   Future<void> _onCamera() async {
-    final isDesktop = MediaQuery.sizeOf(context).width > 600;
+    final isDesktop = Breakpoints.isDesktop(context);
 
     final choice = isDesktop
         ? await showDialog<String>(
