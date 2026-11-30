@@ -13,7 +13,7 @@ import (
 	"github.com/paulmach/orb/maptile"
 )
 
-const tileZoom = 13
+const tileZoom = 14
 
 type Point struct{ Lat, Lng float64 }
 

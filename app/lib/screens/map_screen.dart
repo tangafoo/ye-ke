@@ -29,6 +29,7 @@ enum _City {
   bordeaux('Bordeaux', 'FR', LatLng(44.8378, -0.5792));
 
   const _City(this.label, this.countryCode, this.center);
+
   final String label;
   final String countryCode;
   final LatLng center;
@@ -52,6 +53,11 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen>
     with SingleTickerProviderStateMixin {
   final _mapController = MapController();
+  final _tileProvider = NetworkTileProvider(
+    headers: {
+      'User-Agent': 'Yeke/1.0 (+https://yeeeke.com; yeeee.ke@gmail.com)',
+    },
+  );
   final _client = PingClient(baseUrl: apiBaseUrl);
   final _scanClient = ScanClient(baseUrl: apiBaseUrl);
 
@@ -104,15 +110,79 @@ class _MapScreenState extends State<MapScreen>
 
   Timer? _citySelectorTimer;
 
-  var _resolving = false;
-  var _pendingResolve = false;
-
   @override
   void initState() {
     super.initState();
     LocationState.permission.addListener(_onLocationSignal);
     LocationState.deviceLocationOn.addListener(_onLocationSignal);
-    _resolveStart();
+    _loadStart();
+  }
+
+  var _following = false;
+  LatLng? _pendingCenter;
+
+  Future<void> _loadStart() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final prevSelectedCity = _City.values
+          .asNameMap()[prefs.getString(_kCity)];
+      final lat = prefs.getDouble(_kLat);
+      final lng = prefs.getDouble(_kLng);
+      if (!mounted) return;
+
+      setState(() {
+        if (prevSelectedCity != null) _city = prevSelectedCity;
+        _start = lat != null && lng != null ? LatLng(lat, lng) : _city.center;
+      });
+
+      unawaited(_followLocation());
+    } catch (e) {
+      debugPrint("[SharedPreference] load failed: $e");
+    } finally {
+      _start = _city.center;
+    }
+  }
+
+  Future<void> _followLocation() async {
+    if (_following) return;
+    _following = true;
+
+    try {
+      final p = await LocationState.refresh();
+      if (!mounted || !LocationState.isGranted(p)) return;
+
+      _startStream();
+
+      final pos =
+          await _lastKnown() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 15),
+            ),
+          );
+      if (!mounted || !LocationState.granted) return;
+
+      final fix = LatLng(pos.latitude, pos.longitude);
+      setState(() => _currentLoc = fix);
+    } catch (e) {
+      debugPrint("could not get current position: $e");
+    } finally {
+      _following = false;
+    }
+  }
+
+  void _startStream() {
+    _currentLocSub ??=
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            distanceFilter: 5,
+          ),
+        ).listen((pos) {
+          if (!mounted) return;
+          setState(() => _currentLoc = LatLng(pos.latitude, pos.longitude));
+        }, onError: (_) {});
   }
 
   void _onLocationSignal() {
@@ -126,8 +196,8 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
 
-    if (_currentLoc != null) return;
-    _resolveStart();
+    if (_currentLocSub != null) return;
+    unawaited(_followLocation());
   }
 
   Future<Position?> _lastKnown() async {
@@ -141,82 +211,15 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
-  Future<void> _resolveStart() async {
-    if (_resolving) {
-      _pendingResolve = true;
+  void _centerOnMe() {
+    HapticFeedback.selectionClick();
+    final loc = _currentLoc;
+
+    if (loc == null) {
+      unawaited(_followLocation());
       return;
     }
-
-    _resolving = true;
-    try {
-      await _resolveStartInner();
-    } finally {
-      _resolving = false;
-      if (_pendingResolve) {
-        _pendingResolve = false;
-        if (_currentLoc == null) _resolveStart();
-      }
-    }
-  }
-
-  Future<void> _resolveStartInner() async {
-    LatLng? center;
-
-    try {
-      final p = await LocationState.refresh();
-      if (LocationState.isGranted(p)) {
-        _currentLocSub ??=
-            Geolocator.getPositionStream(
-              locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.medium,
-                distanceFilter: 5,
-              ),
-            ).listen((pos) {
-              if (!mounted) return;
-              setState(() => _currentLoc = LatLng(pos.latitude, pos.longitude));
-            }, onError: (_) {});
-
-        try {
-          final pos =
-              await _lastKnown() ??
-              await Geolocator.getCurrentPosition(
-                locationSettings: const LocationSettings(
-                  accuracy: LocationAccuracy.medium,
-                  timeLimit: Duration(seconds: 15),
-                ),
-              );
-
-          center = LatLng(pos.latitude, pos.longitude);
-          _currentLoc = center;
-        } catch (e) {
-          debugPrint('could not get current position: $e');
-        }
-      }
-    } catch (e) {
-      debugPrint('location permission not granted: $e');
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    if (center == null) {
-      final lat = prefs.getDouble(_kLat);
-      final lng = prefs.getDouble(_kLng);
-      if (lat != null && lng != null) {
-        center = LatLng(lat, lng);
-      }
-    }
-
-    if (!mounted) return;
-    final savedCity = _City.values.asNameMap()[prefs.getString(_kCity)];
-    setState(() {
-      _start = center ?? savedCity?.center ?? _City.kl.center;
-      if (savedCity != null) _city = savedCity;
-    });
-  }
-
-  void _centerOnMe() {
-    if (_currentLoc == null) return;
-    HapticFeedback.selectionClick();
-    _animatedMove(_currentLoc!, 18);
+    _animatedMove(loc, 18);
   }
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
@@ -238,6 +241,7 @@ class _MapScreenState extends State<MapScreen>
     HapticFeedback.selectionClick();
     setState(() {
       _city = city;
+      _pendingCenter = city.center;
       _covered = true;
     });
     SharedPreferences.getInstance().then((p) => p.setString(_kCity, city.name));
@@ -245,8 +249,11 @@ class _MapScreenState extends State<MapScreen>
 
   void _onCoverFaded() {
     if (!_covered) return;
-    _mapController.move(_city.center, _startZoom);
-    setState(() => _covered = false);
+    _mapController.move(_pendingCenter ?? _city.center, _startZoom);
+    setState(() {
+      _covered = false;
+      _pendingCenter = null;
+    });
   }
 
   Future<void> _refresh() async {
@@ -258,7 +265,7 @@ class _MapScreenState extends State<MapScreen>
       );
 
       if (!mounted) return;
-      setState(() => _pings = pings);
+      _pings = pings;
     } catch (e) {
       debugPrint('refresh failed: $e');
     }
@@ -577,7 +584,7 @@ class _MapScreenState extends State<MapScreen>
 
   LatLng? _tapped;
 
-  static const _bubbleW = 180.0;
+  static const _bubbleW = 210.0;
   static const _bubbleH = 110.0;
   static const _bubbleMargin = 8.0;
 
@@ -728,9 +735,17 @@ class _MapScreenState extends State<MapScreen>
                           ),
                           children: [
                             TileLayer(
+                              tileProvider: _tileProvider,
                               urlTemplate:
                                   'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                               userAgentPackageName: 'com.byakugan.byakugan',
+                              maxNativeZoom: 19,
+                              evictErrorTileStrategy: EvictErrorTileStrategy
+                                  .notVisibleRespectMargin,
+                              errorTileCallback: (tile, error, stack) =>
+                                  debugPrint(
+                                    '[tiles] ${tile.coordinates}: $error',
+                                  ),
                             ),
                             if (_currentLoc != null)
                               MarkerLayer(
@@ -743,6 +758,14 @@ class _MapScreenState extends State<MapScreen>
                                   ),
                                 ],
                               ),
+                            RichAttributionWidget(
+                              alignment: AttributionAlignment.bottomLeft,
+                              attributions: [
+                                TextSourceAttribution(
+                                  'OpenStreetMap contributors',
+                                ),
+                              ],
+                            ),
                             if (_tapped != null)
                               MarkerLayer(
                                 markers: [
@@ -963,18 +986,34 @@ class _MapScreenState extends State<MapScreen>
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              IconButton.filled(
-                                onPressed: _currentLoc == null
-                                    ? null
-                                    : _centerOnMe,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: YeKe.dusky,
-                                ),
-                                icon: const Icon(
-                                  Icons.location_pin,
-                                  color: YeKe.door,
-                                  size: 18,
-                                ),
+                              ValueListenableBuilder<LocationPermission?>(
+                                valueListenable: LocationState.permission,
+                                builder: (context, permission, _) {
+                                  final granted = LocationState.isGranted(
+                                    permission,
+                                  );
+                                  final live = _currentLoc != null;
+
+                                  return IconButton.filled(
+                                    onPressed: granted ? _centerOnMe : null,
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: live
+                                          ? YeKe.astroboy
+                                          : YeKe.dusky,
+                                      disabledBackgroundColor: YeKe.dusky
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                    icon: Icon(
+                                      Icons.location_pin,
+                                      color: live
+                                          ? YeKe.night
+                                          : YeKe.door.withValues(
+                                              alpha: granted ? 1 : 0.5,
+                                            ),
+                                      size: 18,
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -982,9 +1021,7 @@ class _MapScreenState extends State<MapScreen>
                       ],
                     ),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
+            Positioned.fill(
               child: _radarPanel(succinctHeight, fullRadarHeight),
             ),
           ],

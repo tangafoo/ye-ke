@@ -2,7 +2,10 @@ class QuickActionsCopy {
   QuickActionsCopy._();
 
   static const items = [
-    (title: 'Camera', subtitle: 'Add location-coded photos of your interest.'),
-    (title: 'Matchbox', subtitle: 'Set pings document weird occurences.'),
+    (
+      title: 'Camera',
+      subtitle: 'Populate your map with location-coded photos.',
+    ),
+    (title: 'Matchbox', subtitle: 'Set pings to document weird phenomena.'),
   ];
 }

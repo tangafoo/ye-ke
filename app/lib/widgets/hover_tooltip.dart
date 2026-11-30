@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/ye_ke.dart';
 
+const toolTipHoriPadding = 12.0;
+
 /// A solid black87 tooltip anchored to its child.
 ///
 /// Hover on desktop/web (after a short delay), tap on touch. The overlay entry
@@ -55,6 +57,21 @@ class _HoverTooltipState extends State<HoverTooltip> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant HoverTooltip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (widget.title != oldWidget.title ||
+        widget.subtitle != oldWidget.subtitle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _entry == null) return;
+        _remove();
+        _show();
+        if (_touch) _hideTimer = Timer(_tapHideAfter, _remove);
+      });
+    }
+  }
+
   void _remove() {
     _entry?.remove();
     _entry = null;
@@ -74,6 +91,38 @@ class _HoverTooltipState extends State<HoverTooltip> {
     });
   }
 
+  static const _horizontalPadding = toolTipHoriPadding * 2;
+
+  double _measureWidth(double maxW) {
+    var textMax = maxW - _horizontalPadding;
+    if (textMax < 0) textMax = 0;
+
+    final dir = Directionality.of(context);
+    final titlePainter = TextPainter(
+      text: TextSpan(
+        text: widget.title,
+        style: widget.titleStyle ?? _TooltipSurface.defaultTitleStyle,
+      ),
+      maxLines: 1,
+      textDirection: dir,
+    )..layout(maxWidth: textMax);
+    var widest = titlePainter.width;
+
+    if (widget.subtitle != null) {
+      final subPainter = TextPainter(
+        text: TextSpan(
+          text: widget.subtitle,
+          style: widget.subtitleStyle ?? _TooltipSurface.defaultSubtitleStyle,
+        ),
+        maxLines: 2,
+        textDirection: dir,
+      )..layout(maxWidth: textMax);
+      if (subPainter.width > widest) widest = subPainter.width;
+    }
+
+    return (widest + _horizontalPadding).clamp(0.0, maxW).toDouble();
+  }
+
   void _show() {
     if (_entry != null || !mounted) return;
     final box = _anchorKey.currentContext?.findRenderObject() as RenderBox?;
@@ -81,7 +130,9 @@ class _HoverTooltipState extends State<HoverTooltip> {
 
     final anchor = box.localToGlobal(Offset.zero) & box.size;
     final screen = MediaQuery.sizeOf(context);
-    final w = widget.width.clamp(0.0, screen.width - _margin * 2).toDouble();
+
+    final maxW = widget.width.clamp(0.0, screen.width - _margin * 2).toDouble();
+    final w = _measureWidth(maxW);
 
     // Clamp to the screen, then convert the clamped edge back into a
     // follower offset — the same trick showAnchoredDropdown uses.
@@ -109,12 +160,17 @@ class _HoverTooltipState extends State<HoverTooltip> {
                 ? Alignment.topCenter
                 : Alignment.bottomCenter,
             offset: Offset(shift, below ? _gap : -_gap),
-            child: _TooltipSurface(
+            child: SizedBox(
               width: w,
-              title: widget.title,
-              subtitle: widget.subtitle,
-              titleStyle: widget.titleStyle,
-              subtitleStyle: widget.subtitleStyle,
+              child: Center(
+                child: _TooltipSurface(
+                  maxWidth: maxW,
+                  title: widget.title,
+                  subtitle: widget.subtitle,
+                  titleStyle: widget.titleStyle,
+                  subtitleStyle: widget.subtitleStyle,
+                ),
+              ),
             ),
           ),
         ),
@@ -165,15 +221,31 @@ class _HoverTooltipState extends State<HoverTooltip> {
 }
 
 class _TooltipSurface extends StatelessWidget {
+  static const defaultTitleStyle = TextStyle(
+    fontFamily: 'Chelsea',
+    fontSize: 14,
+    fontWeight: FontWeight.w800,
+    color: YeKe.white,
+    decoration: TextDecoration.none,
+  );
+
+  static const defaultSubtitleStyle = TextStyle(
+    fontFamily: 'Faculty',
+    fontSize: 11,
+    color: YeKe.cream,
+    decoration: TextDecoration.none,
+    letterSpacing: 0.7,
+  );
+
   const _TooltipSurface({
-    required this.width,
+    required this.maxWidth,
     required this.title,
     this.subtitle,
     this.titleStyle,
     this.subtitleStyle,
   });
 
-  final double width;
+  final double maxWidth;
   final String title;
   final String? subtitle;
   final TextStyle? titleStyle;
@@ -182,32 +254,25 @@ class _TooltipSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      padding: const EdgeInsets.symmetric(
+        horizontal: toolTipHoriPadding,
+        vertical: 8,
+      ),
       decoration: BoxDecoration(
         color: Colors.black87,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(
             title,
             maxLines: 1,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
-            style:
-                titleStyle ??
-                const TextStyle(
-                  fontFamily: 'Chelsea',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: YeKe.white,
-                  // TextStyles inherit unset fields from DefaultTextStyle —
-                  // an ancestor underline would otherwise show through here.
-                  decoration: TextDecoration.none,
-                ),
+            style: titleStyle ?? defaultTitleStyle,
           ),
           const SizedBox(height: 2),
           if (subtitle != null) ...[
@@ -216,13 +281,7 @@ class _TooltipSurface extends StatelessWidget {
               subtitle!,
               textAlign: TextAlign.center,
               maxLines: 2,
-              style:
-                  subtitleStyle ??
-                  const TextStyle(
-                    fontFamily: 'Faculty',
-                    fontSize: 12,
-                    color: YeKe.cream,
-                  ),
+              style: subtitleStyle ?? defaultSubtitleStyle,
             ),
           ],
         ],
