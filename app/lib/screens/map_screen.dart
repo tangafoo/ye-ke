@@ -490,8 +490,14 @@ class _MapScreenState extends State<MapScreen>
   /// One radar, coloured by the selected mode. Both states build the same
   /// widget, so the sweep never stops across the succinct/full transition.
   RadarView _radar({double dotRadius = 8}) => switch (_selection) {
-    _PanelChoice.stories => RadarView(dotRadius: dotRadius),
-    _PanelChoice.range => RadarView(dotRadius: dotRadius),
+    _PanelChoice.stories => RadarView(
+      dotRadius: dotRadius,
+      rangeStep: _rangeIndex,
+    ),
+    _PanelChoice.range => RadarView(
+      dotRadius: dotRadius,
+      rangeStep: _rangeIndex,
+    ),
   };
 
   Widget _succinctRadar(double height) {
@@ -563,7 +569,15 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
+  static const _rangeMeters = <double>[50, 200, 500, 1000, 2000];
+
   double _currentRange = 50;
+
+  int get _rangeIndex => _rangeMeters.indexOf(_currentRange);
+
+  String get _rangeLabel => _currentRange >= 1000
+      ? '${(_currentRange / 1000).toStringAsFixed(0)}km'
+      : '${_currentRange.round()}m';
 
   Widget _fullRadar() {
     return Stack(
@@ -594,6 +608,7 @@ class _MapScreenState extends State<MapScreen>
                         child: Container(
                           color: YeKe.leather.withValues(alpha: 0.5),
                           child: Column(
+                            mainAxisSize: MainAxisSize.max,
                             children: [
                               const SizedBox(height: 10),
                               Container(
@@ -614,19 +629,25 @@ class _MapScreenState extends State<MapScreen>
                                   ),
                                 ),
                               ),
-                              RotatedBox(
-                                quarterTurns: 3,
-                                child: Slider(
-                                  value: _currentRange,
-                                  min: 50,
-                                  max: 500,
-                                  divisions: 4,
-                                  onChanged: (double newValue) {
-                                    setState(() => _currentRange = newValue);
-                                  },
+                              Expanded(
+                                child: RotatedBox(
+                                  quarterTurns: 3,
+                                  child: Slider(
+                                    value: _rangeIndex.toDouble(),
+                                    min: 0,
+                                    max: (_rangeMeters.length - 1).toDouble(),
+                                    divisions: _rangeMeters.length - 1,
+                                    onChanged: (double newValue) {
+                                      setState(
+                                        () => _currentRange =
+                                            _rangeMeters[newValue.round()],
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
-                              Text("$_currentRange"),
+                              Text(_rangeLabel),
+                              const SizedBox(height: 10),
                             ],
                           ),
                         ),
@@ -845,7 +866,7 @@ class _MapScreenState extends State<MapScreen>
                 (Object e) => debugPrint('[scan] preview failed: $e'),
               );
 
-          final res = await _scanClient.scan(point);
+          final res = await _scanClient.scan(point, radiusM: _currentRange);
           if (res == null) {
             debugPrint('[scan] no response');
             return;
@@ -947,17 +968,23 @@ class _MapScreenState extends State<MapScreen>
                                       '[tiles] ${tile.coordinates}: $error',
                                     ),
                               ),
-                              if (_currentLoc != null)
+                              if (_currentLoc != null) ...[
+                                _RangePulseLayer(
+                                  key: ValueKey(_currentRange),
+                                  point: _currentLoc!,
+                                  rangeM: _currentRange,
+                                ),
                                 MarkerLayer(
                                   markers: [
                                     Marker(
                                       point: _currentLoc!,
-                                      width: 70,
-                                      height: 70,
+                                      width: 35,
+                                      height: 35,
                                       child: const _PulseDot(),
                                     ),
                                   ],
                                 ),
+                              ],
                               RichAttributionWidget(
                                 alignment: AttributionAlignment.bottomLeft,
                                 attributions: [
@@ -1259,14 +1286,21 @@ class _MapScreenState extends State<MapScreen>
   }
 }
 
-class _PulseDot extends StatefulWidget {
-  const _PulseDot();
+class _RangePulseLayer extends StatefulWidget {
+  const _RangePulseLayer({
+    super.key,
+    required this.point,
+    required this.rangeM,
+  });
+
+  final LatLng point;
+  final double rangeM;
 
   @override
-  State<_PulseDot> createState() => _PulseDotState();
+  State<_RangePulseLayer> createState() => _RangePulseLayerState();
 }
 
-class _PulseDotState extends State<_PulseDot>
+class _RangePulseLayerState extends State<_RangePulseLayer>
     with SingleTickerProviderStateMixin {
   late final _pulse = AnimationController(
     vsync: this,
@@ -1280,40 +1314,42 @@ class _PulseDotState extends State<_PulseDot>
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _pulse,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: YeKe.stand,
-          shape: BoxShape.circle,
-          border: Border.all(color: YeKe.night, width: 3),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
-        ),
-      ),
-      builder: (context, dot) {
-        final t = const Interval(
-          0,
-          1600 / 2600,
-          curve: Curves.easeIn,
-        ).transform(_pulse.value);
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Transform.scale(
-              scale: t,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: YeKe.road.withValues(alpha: 0.5 * (1 - t)),
-                ),
-                child: const SizedBox.expand(),
+  Widget build(BuildContext contex) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _pulse,
+        builder: (context, _) {
+          final t = const Interval(
+            0,
+            1600 / 2600,
+            curve: Curves.easeIn,
+          ).transform(_pulse.value);
+
+          return CircleLayer(
+            circles: [
+              CircleMarker(
+                point: widget.point,
+                radius: widget.rangeM * t,
+                useRadiusInMeter: true,
+                color: YeKe.road.withValues(alpha: 0.5 * (1 - t)),
               ),
-            ),
-            SizedBox(width: 20, height: 20, child: dot),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PulseDot extends StatelessWidget {
+  const _PulseDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 20,
+      height: 20,
+      child: Image.asset('assets/images/gf-cursor.webp'),
     );
   }
 }
