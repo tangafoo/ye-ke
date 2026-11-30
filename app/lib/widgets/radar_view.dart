@@ -9,12 +9,14 @@ class RadarView extends StatefulWidget {
     super.key,
     this.gridColor = YeKe.paint,
     this.sweepColor = YeKe.road,
-    this.dotColor = YeKe.rotom,
+    this.dotColor = YeKe.glow,
+    this.dotRadius = 8,
   });
 
   final Color gridColor;
   final Color sweepColor;
   final Color dotColor;
+  final double dotRadius;
 
   @override
   State<RadarView> createState() => _RadarViewState();
@@ -43,8 +45,8 @@ class _RadarViewState extends State<RadarView>
             child: CustomPaint(
               painter: RadarPainter(
                 gridColor: widget.gridColor,
-                labelColor: widget.sweepColor,
                 dotColor: widget.dotColor,
+                dotRadius: widget.dotRadius,
               ),
             ),
           ),
@@ -62,15 +64,15 @@ class _RadarViewState extends State<RadarView>
 class RadarPainter extends CustomPainter {
   RadarPainter({
     required this.gridColor,
-    required this.labelColor,
     required this.dotColor,
+    this.dotRadius = 8,
   });
 
   static const rings = 3;
 
   final Color gridColor;
-  final Color labelColor;
   final Color dotColor;
+  final double dotRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -97,24 +99,14 @@ class RadarPainter extends CustomPainter {
       line,
     );
 
-    canvas.drawCircle(center, 8, Paint()..color = dotColor);
-
-    final n = TextPainter(
-      text: TextSpan(
-        text: 'N',
-        style: TextStyle(color: labelColor, fontSize: 10),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    n.paint(canvas, center + Offset(-n.width / 2, -radius - n.height - 2));
+    canvas.drawCircle(center, dotRadius, Paint()..color = dotColor);
   }
 
   @override
   bool shouldRepaint(covariant RadarPainter oldDelegate) =>
       oldDelegate.gridColor != gridColor ||
-      oldDelegate.labelColor != labelColor ||
-      oldDelegate.dotColor != dotColor;
+      oldDelegate.dotColor != dotColor ||
+      oldDelegate.dotRadius != dotRadius;
 }
 
 class SweepPainter extends CustomPainter {
