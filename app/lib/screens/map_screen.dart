@@ -39,8 +39,8 @@ enum _City {
 }
 
 enum _PanelChoice {
-  stories('assets/images/mantis-cop.webp'),
-  range('assets/images/radar-settings.webp');
+  stories('assets/images/radar-sub.webp'),
+  range('assets/images/radar-range.webp');
 
   const _PanelChoice(this.asset);
   final String asset;
@@ -563,9 +563,9 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
-  Widget _fullRadar() {
-    double _currentRange = 50;
+  double _currentRange = 50;
 
+  Widget _fullRadar() {
     return Stack(
       key: const ValueKey('radar-full'),
       fit: StackFit.expand,
@@ -591,40 +591,44 @@ class _MapScreenState extends State<MapScreen>
                             setState(() => _selection = _PanelChoice.stories),
                       ),
                       _PanelChoice.range => Center(
-                        child: Column(
-                          children: [
-                            const SizedBox(height: 10),
-                            Container(
-                              color: Colors.black,
-                              child: Padding(
-                                padding: EdgeInsetsGeometry.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                child: const Text(
-                                  'Range',
-                                  style: TextStyle(
-                                    fontFamily: 'Chelsea',
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    color: YeKe.white,
+                        child: Container(
+                          color: YeKe.leather.withValues(alpha: 0.5),
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 10),
+                              Container(
+                                color: Colors.black,
+                                child: Padding(
+                                  padding: EdgeInsetsGeometry.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  child: const Text(
+                                    'Range',
+                                    style: TextStyle(
+                                      fontFamily: 'Chelsea',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: YeKe.white,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            RotatedBox(
-                              quarterTurns: 3,
-                              child: Slider(
-                                value: _currentRange,
-                                min: 50,
-                                max: 500,
-                                divisions: 4,
-                                onChanged: (double newValue) {
-                                  setState(() => _currentRange = newValue);
-                                },
+                              RotatedBox(
+                                quarterTurns: 3,
+                                child: Slider(
+                                  value: _currentRange,
+                                  min: 50,
+                                  max: 500,
+                                  divisions: 4,
+                                  onChanged: (double newValue) {
+                                    setState(() => _currentRange = newValue);
+                                  },
+                                ),
                               ),
-                            ),
-                          ],
+                              Text("$_currentRange"),
+                            ],
+                          ),
                         ),
                       ),
                     },
