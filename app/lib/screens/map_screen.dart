@@ -3,6 +3,8 @@ import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 
 import 'package:byakugan/theme/breakpoints.dart';
+import 'package:byakugan/widgets/current_loc_cursor.dart';
+import 'package:byakugan/widgets/radar_range_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
@@ -460,30 +462,34 @@ class _MapScreenState extends State<MapScreen>
     required VoidCallback onTap,
     bool succinct = false,
   }) {
-    final image = Image.asset(
-      choice.asset,
-      width: 42,
-      height: 42,
-      fit: BoxFit.contain,
+    final image = AnimatedScale(
+      scale: selected ? 1.15 : 1,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutExpo,
+      child: Image.asset(
+        choice.asset,
+        width: 42,
+        height: 42,
+        fit: BoxFit.contain,
+      ),
     );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: succinct
-          ? ColoredBox(
-              color: selected ? YeKe.bg1 : YeKe.scaley,
-              child: Padding(padding: const EdgeInsets.all(16), child: image),
-            )
-          : ColoredBox(
-              color: selected ? YeKe.bg1 : YeKe.scaley,
-              child: AnimatedPadding(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutExpo,
+        color: selected ? YeKe.bg1 : YeKe.scaley,
+        child: succinct
+            ? Padding(padding: const EdgeInsets.all(16), child: image)
+            : AnimatedPadding(
                 curve: Curves.easeOutExpo,
                 duration: const Duration(milliseconds: 200),
                 padding: EdgeInsets.all(selected ? 8 : 12),
                 child: Center(child: image),
               ),
-            ),
+      ),
     );
   }
 
@@ -572,6 +578,7 @@ class _MapScreenState extends State<MapScreen>
   static const _rangeMeters = <double>[50, 200, 500, 1000, 2000];
 
   double _currentRange = 50;
+  int _cursorIndex = 0;
 
   int get _rangeIndex => _rangeMeters.indexOf(_currentRange);
 
@@ -606,7 +613,7 @@ class _MapScreenState extends State<MapScreen>
                       ),
                       _PanelChoice.range => Center(
                         child: Container(
-                          color: YeKe.leather.withValues(alpha: 0.5),
+                          color: YeKe.night.withValues(alpha: 0.5),
                           child: Column(
                             mainAxisSize: MainAxisSize.max,
                             children: [
@@ -632,11 +639,8 @@ class _MapScreenState extends State<MapScreen>
                               Expanded(
                                 child: RotatedBox(
                                   quarterTurns: 3,
-                                  child: Slider(
+                                  child: RadarRangeSlider(
                                     value: _rangeIndex.toDouble(),
-                                    min: 0,
-                                    max: (_rangeMeters.length - 1).toDouble(),
-                                    divisions: _rangeMeters.length - 1,
                                     onChanged: (double newValue) {
                                       setState(
                                         () => _currentRange =
@@ -646,8 +650,6 @@ class _MapScreenState extends State<MapScreen>
                                   ),
                                 ),
                               ),
-                              Text(_rangeLabel),
-                              const SizedBox(height: 10),
                             ],
                           ),
                         ),
@@ -657,7 +659,7 @@ class _MapScreenState extends State<MapScreen>
                   Expanded(
                     child: _panelButton(
                       _PanelChoice.range,
-                      selected: false,
+                      selected: _selection == _PanelChoice.range,
                       onTap: _toggleSelection,
                     ),
                   ),
@@ -695,7 +697,26 @@ class _MapScreenState extends State<MapScreen>
                             ),
                           ],
                         ),
-                        child: _radar(),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(child: _radar()),
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black87,
+                                ),
+                                child: Text(_rangeLabel),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -980,7 +1001,16 @@ class _MapScreenState extends State<MapScreen>
                                       point: _currentLoc!,
                                       width: 35,
                                       height: 35,
-                                      child: const _PulseDot(),
+                                      child: CurrentLocCursor(
+                                        selectedIndex: _cursorIndex,
+                                        onChanged: (index) {
+                                          setState(() {
+                                            _cursorIndex = index;
+                                          });
+                                        },
+                                        onPickerShown: () =>
+                                            setState(() => _tapped = null),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1337,19 +1367,6 @@ class _RangePulseLayerState extends State<_RangePulseLayer>
           );
         },
       ),
-    );
-  }
-}
-
-class _PulseDot extends StatelessWidget {
-  const _PulseDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 20,
-      height: 20,
-      child: Image.asset('assets/images/gf-cursor.webp'),
     );
   }
 }

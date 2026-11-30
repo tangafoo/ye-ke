@@ -209,7 +209,7 @@ class SweepPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = min(size.width, size.height) / 2 - 8;
-    final angle = sweep.value * 2 * pi;
+    final angle = sweep.value * 2 * pi - pi / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final tail = Paint()
