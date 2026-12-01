@@ -52,11 +52,10 @@ class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
   @override
-  State<MapScreen> createState() => _MapScreenState();
+  State<MapScreen> createState() => MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen>
-    with SingleTickerProviderStateMixin {
+class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _mapController = MapController();
   final _tileProvider = NetworkTileProvider(
     headers: {
@@ -76,6 +75,20 @@ class _MapScreenState extends State<MapScreen>
   Offset? _lastTwoFingerFocal;
   double _lastTwoFingerSpan = 0;
 
+  late final _bubbleAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  );
+  late final _bubbleCurve = CurvedAnimation(
+    parent: _bubbleAnim,
+    curve: Curves.easeOutBack,
+    reverseCurve: Curves.easeIn,
+  );
+  late final _bubbleScale = Tween<double>(
+    begin: 0.85,
+    end: 1.0,
+  ).animate(_bubbleCurve);
+
   final _activeMapPointers = <int, Offset>{};
 
   var _covered = false;
@@ -85,6 +98,41 @@ class _MapScreenState extends State<MapScreen>
     duration: const Duration(milliseconds: 888),
   );
   VoidCallback? _moveTick;
+
+  @override
+  void initState() {
+    super.initState();
+    LocationState.permission.addListener(_onLocationSignal);
+    LocationState.deviceLocationOn.addListener(_onLocationSignal);
+    _loadStart();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _citySelectorTimer?.cancel();
+    _currentLocSub?.cancel();
+    _moveAnim.dispose();
+
+    _bubbleCurve.dispose();
+    _bubbleAnim.dispose();
+
+    LocationState.permission.removeListener(_onLocationSignal);
+    LocationState.deviceLocationOn.removeListener(_onLocationSignal);
+
+    super.dispose();
+  }
+
+  void centerOnMe() => _centerOnMe();
+
+  void _dismissBubble() {
+    if (_tapped == null) return;
+    _bubbleAnim.reverse().whenComplete(() {
+      if (mounted && _bubbleAnim.isDismissed) {
+        setState(() => _tapped = null);
+      }
+    });
+  }
 
   void _zoomBy(double zoomDelta, Offset focal) {
     if (zoomDelta.abs() < _zoomStepThreshold) return;
@@ -218,14 +266,6 @@ class _MapScreenState extends State<MapScreen>
   var _dragRegistered = false;
 
   Timer? _citySelectorTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    LocationState.permission.addListener(_onLocationSignal);
-    LocationState.deviceLocationOn.addListener(_onLocationSignal);
-    _loadStart();
-  }
 
   var _following = false;
   LatLng? _pendingCenter;
@@ -430,19 +470,6 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _citySelectorTimer?.cancel();
-    _currentLocSub?.cancel();
-    _moveAnim.dispose();
-
-    LocationState.permission.removeListener(_onLocationSignal);
-    LocationState.deviceLocationOn.removeListener(_onLocationSignal);
-
-    super.dispose();
-  }
-
   // ----------------------------------------------------- RADAR VIEW
 
   /// Succinct is the resting state: one selected panel button, the label and
@@ -458,6 +485,7 @@ class _MapScreenState extends State<MapScreen>
 
   Widget _panelButton(
     _PanelChoice choice, {
+    Key? key,
     required bool selected,
     required VoidCallback onTap,
     bool succinct = false,
@@ -475,6 +503,7 @@ class _MapScreenState extends State<MapScreen>
     );
 
     return GestureDetector(
+      key: key,
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: AnimatedContainer(
@@ -493,8 +522,9 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
-  /// One radar, coloured by the selected mode. Both states build the same
-  /// widget, so the sweep never stops across the succinct/full transition.
+  /// Both succinct and full states build the same widget so the sweep never
+  /// stops across the transition. Branches by mode so future scanners (e.g.
+  /// carbon emissions) can swap radar configs here.
   RadarView _radar({double dotRadius = 8}) => switch (_selection) {
     _PanelChoice.stories => RadarView(
       dotRadius: dotRadius,
@@ -604,57 +634,80 @@ class _MapScreenState extends State<MapScreen>
                 children: [
                   Expanded(
                     flex: 3,
-                    child: switch (_selection) {
-                      _PanelChoice.stories => _panelButton(
-                        _PanelChoice.stories,
-                        selected: true,
-                        onTap: () =>
-                            setState(() => _selection = _PanelChoice.stories),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutBack,
+                      switchOutCurve: Curves.easeIn,
+                      layoutBuilder: ((currentChild, previousChildren) => Stack(
+                        fit: StackFit.expand,
+                        alignment: Alignment.center,
+                        children: [
+                          ...previousChildren,
+                          if (currentChild != null) currentChild,
+                        ],
+                      )),
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(
+                            begin: 0.85,
+                            end: 1.0,
+                          ).animate(animation),
+                          child: child,
+                        ),
                       ),
-                      _PanelChoice.range => Center(
-                        child: Container(
-                          color: YeKe.night.withValues(alpha: 0.5),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.max,
-                            children: [
-                              const SizedBox(height: 10),
-                              Container(
-                                color: Colors.black,
-                                child: Padding(
-                                  padding: EdgeInsetsGeometry.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  child: const Text(
-                                    'Range',
-                                    style: TextStyle(
-                                      fontFamily: 'Chelsea',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                      color: YeKe.white,
+                      child: switch (_selection) {
+                        _PanelChoice.stories => _panelButton(
+                          _PanelChoice.stories,
+                          selected: true,
+                          onTap: () =>
+                              setState(() => _selection = _PanelChoice.stories),
+                        ),
+                        _PanelChoice.range => Center(
+                          child: Container(
+                            color: YeKe.night.withValues(alpha: 0.5),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.max,
+                              children: [
+                                const SizedBox(height: 10),
+                                Container(
+                                  color: Colors.black,
+                                  child: Padding(
+                                    padding: EdgeInsetsGeometry.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    child: const Text(
+                                      'Range',
+                                      style: TextStyle(
+                                        fontFamily: 'Chelsea',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: YeKe.white,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: RotatedBox(
-                                  quarterTurns: 3,
-                                  child: RadarRangeSlider(
-                                    value: _rangeIndex.toDouble(),
-                                    onChanged: (double newValue) {
-                                      setState(
-                                        () => _currentRange =
-                                            _rangeMeters[newValue.round()],
-                                      );
-                                    },
+                                Expanded(
+                                  child: RotatedBox(
+                                    quarterTurns: 3,
+                                    child: RadarRangeSlider(
+                                      value: _rangeIndex.toDouble(),
+                                      onChanged: (double newValue) {
+                                        setState(
+                                          () => _currentRange =
+                                              _rangeMeters[newValue.round()],
+                                        );
+                                      },
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    },
+                      },
+                    ),
                   ),
                   Expanded(
                     child: _panelButton(
@@ -791,12 +844,31 @@ class _MapScreenState extends State<MapScreen>
                 width: double.infinity,
                 color: YeKe.dusky,
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Icon(
-                  _radarFull
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
-                  size: 16,
-                  color: YeKe.sub,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(
+                      _radarFull
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 16,
+                      color: YeKe.sub,
+                    ),
+                    if (!_radarFull)
+                      Positioned(
+                        right: 4,
+                        width: sucHeight - 4,
+                        child: Text(
+                          _rangeLabel,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Faculty',
+                            fontSize: 11,
+                            color: YeKe.white,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -811,12 +883,12 @@ class _MapScreenState extends State<MapScreen>
   LatLng? _tapped;
 
   static const _bubbleW = 210.0;
-  static const _bubbleH = 120.0;
+  static const _bubbleH = 150.0;
   static const _bubbleMargin = 8.0;
 
   void _onMapTap(TapPosition tap, LatLng point) {
     if (_tapped != null) {
-      setState(() => _tapped = null);
+      _dismissBubble();
       return;
     }
 
@@ -832,6 +904,7 @@ class _MapScreenState extends State<MapScreen>
     if (!fits) _animatedMove(point, cam.zoom);
 
     setState(() => _tapped = point);
+    _bubbleAnim.forward(from: 0);
   }
 
   void _showIncidents(List<Map<String, dynamic>> incidents) {
@@ -1008,8 +1081,7 @@ class _MapScreenState extends State<MapScreen>
                                             _cursorIndex = index;
                                           });
                                         },
-                                        onPickerShown: () =>
-                                            setState(() => _tapped = null),
+                                        onPickerShown: _dismissBubble,
                                       ),
                                     ),
                                   ],
@@ -1031,103 +1103,131 @@ class _MapScreenState extends State<MapScreen>
                                       width: _bubbleW,
                                       height: _bubbleH,
                                       alignment: Alignment.topCenter,
-                                      child: Column(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                              color: YeKe.paint.withValues(
-                                                alpha: 0.9,
+                                      child: AnimatedBuilder(
+                                        animation: _bubbleAnim,
+                                        builder: (_, child) => IgnorePointer(
+                                          ignoring:
+                                              _bubbleAnim.status ==
+                                              AnimationStatus.reverse,
+                                          child: FadeTransition(
+                                            opacity: _bubbleAnim,
+                                            child: ScaleTransition(
+                                              scale: _bubbleScale,
+                                              alignment: Alignment.bottomCenter,
+                                              child: child,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.all(8),
+                                              decoration: BoxDecoration(
+                                                color: YeKe.paint.withValues(
+                                                  alpha: 0.9,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
                                               ),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Text(
-                                                  'Marker',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Chelsea',
-                                                    color: YeKe.night,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    'MARKER'.characters.join(
+                                                      '\n',
+                                                    ),
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      height: 1.2,
+                                                      fontSize: 12,
+                                                      fontFamily: 'Chelsea',
+                                                      color: YeKe.night,
+                                                    ),
                                                   ),
-                                                ),
-                                                const SizedBox(width: 12),
-                                                Column(
-                                                  mainAxisAlignment:
-                                                      MainAxisAlignment.start,
-                                                  children: [
-                                                    FilledButton(
-                                                      style: FilledButton.styleFrom(
-                                                        backgroundColor:
-                                                            YeKe.stand,
-                                                        visualDensity:
-                                                            VisualDensity
-                                                                .compact,
-                                                        tapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              vertical: 0,
-                                                              horizontal: 8,
+                                                  const SizedBox(width: 12),
+                                                  Column(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment.start,
+                                                    children: [
+                                                      FilledButton(
+                                                        style: FilledButton.styleFrom(
+                                                          backgroundColor:
+                                                              YeKe.stand,
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          tapTargetSize:
+                                                              MaterialTapTargetSize
+                                                                  .shrinkWrap,
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                vertical: 0,
+                                                                horizontal: 8,
+                                                              ),
+                                                          textStyle:
+                                                              const TextStyle(
+                                                                fontSize: 14,
+                                                                color: YeKe.bg1,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w500,
+                                                              ),
+                                                        ),
+                                                        onPressed: () =>
+                                                            _onMapAction(
+                                                              _MapAction
+                                                                  .addMarker,
                                                             ),
-                                                        textStyle:
-                                                            const TextStyle(
-                                                              fontSize: 14,
-                                                              color: YeKe.bg1,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w500,
-                                                            ),
+                                                        child: Text('Add Ping'),
                                                       ),
-                                                      onPressed: () =>
-                                                          _onMapAction(
-                                                            _MapAction
-                                                                .addMarker,
-                                                          ),
-                                                      child: Text('Add Ping'),
-                                                    ),
-                                                    const SizedBox(height: 6),
-                                                    FilledButton(
-                                                      style: FilledButton.styleFrom(
-                                                        backgroundColor:
-                                                            YeKe.glow,
-                                                        visualDensity:
-                                                            VisualDensity
-                                                                .compact,
-                                                        tapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              vertical: 0,
-                                                              horizontal: 8,
+                                                      const SizedBox(height: 6),
+                                                      FilledButton(
+                                                        style: FilledButton.styleFrom(
+                                                          backgroundColor:
+                                                              YeKe.glow,
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          tapTargetSize:
+                                                              MaterialTapTargetSize
+                                                                  .shrinkWrap,
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                vertical: 0,
+                                                                horizontal: 8,
+                                                              ),
+                                                          textStyle:
+                                                              const TextStyle(
+                                                                fontSize: 14,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w500,
+                                                              ),
+                                                        ),
+                                                        onPressed: () =>
+                                                            _onMapAction(
+                                                              _MapAction
+                                                                  .scanHere,
                                                             ),
-                                                        textStyle:
-                                                            const TextStyle(
-                                                              fontSize: 14,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w500,
-                                                            ),
+                                                        child: Text(
+                                                          'Scan here',
+                                                        ),
                                                       ),
-                                                      onPressed: () =>
-                                                          _onMapAction(
-                                                            _MapAction.scanHere,
-                                                          ),
-                                                      child: Text('Scan here'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
                                             ),
-                                          ),
-                                          const CustomPaint(
-                                            size: Size(16, 10),
-                                            painter: _ArrowPainter(YeKe.paint),
-                                          ),
-                                        ],
+                                            const CustomPaint(
+                                              size: Size(16, 10),
+                                              painter: _ArrowPainter(
+                                                YeKe.paint,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ],

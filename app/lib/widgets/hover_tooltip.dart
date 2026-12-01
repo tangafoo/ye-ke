@@ -19,6 +19,7 @@ class HoverTooltip extends StatefulWidget {
     this.subtitle,
     this.titleStyle,
     this.subtitleStyle,
+    this.textAlign = TextAlign.center,
     this.width = 220,
     required this.child,
   });
@@ -27,6 +28,7 @@ class HoverTooltip extends StatefulWidget {
   final String? subtitle;
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
+  final TextAlign textAlign;
   final double width;
   final Widget child;
 
@@ -169,6 +171,7 @@ class _HoverTooltipState extends State<HoverTooltip> {
                   subtitle: widget.subtitle,
                   titleStyle: widget.titleStyle,
                   subtitleStyle: widget.subtitleStyle,
+                  textAlign: widget.textAlign,
                 ),
               ),
             ),
@@ -243,6 +246,7 @@ class _TooltipSurface extends StatelessWidget {
     this.subtitle,
     this.titleStyle,
     this.subtitleStyle,
+    required this.textAlign,
   });
 
   final double maxWidth;
@@ -250,6 +254,7 @@ class _TooltipSurface extends StatelessWidget {
   final String? subtitle;
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
+  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
@@ -265,12 +270,12 @@ class _TooltipSurface extends StatelessWidget {
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             title,
             maxLines: 1,
-            textAlign: TextAlign.center,
+            textAlign: textAlign,
             overflow: TextOverflow.ellipsis,
             style: titleStyle ?? defaultTitleStyle,
           ),
@@ -279,7 +284,7 @@ class _TooltipSurface extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle!,
-              textAlign: TextAlign.center,
+              textAlign: textAlign,
               maxLines: 2,
               style: subtitleStyle ?? defaultSubtitleStyle,
             ),

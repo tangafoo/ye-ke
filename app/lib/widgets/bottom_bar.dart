@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:byakugan/services/quick_actions_service.dart';
+import 'package:byakugan/widgets/hover_tooltip.dart';
 import 'package:flutter/material.dart';
 import '../theme/ye_ke.dart';
 import 'avatar_badge.dart';
@@ -18,7 +19,7 @@ const _menuItems = <MenuItem>[
 ];
 
 const kBottomBarHeight = 64.0;
-const _livestreamBtnHeight = 80.0;
+const _quickBtnHeight = 80.0;
 
 class BottomBar extends StatelessWidget {
   final int index;
@@ -52,7 +53,7 @@ class BottomBar extends StatelessWidget {
                         selected: index == i - 1,
                         onTap: () => onSelect(i - 1),
                         // Expanded hands down a tight width; Center relaxes it
-                        // so the badge keeps its square 44x44 box (a circle).
+                        // so the badge keeps its square 40x40 box (a circle).
                         badge: _menuItems[i - 1].label == 'Profile'
                             ? const Center(child: AvatarBadge())
                             : null,
@@ -88,14 +89,10 @@ class _MenuSlot extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (item.icon.isNotEmpty)
-              // Expanded is tight in height: it squeezed the 44px square into
-              // an oval. loose lets the badge keep its own dimensions.
+              // Flexible(loose) lets the 40x40 icon box keep its square
+              // dimensions instead of being stretched or clamped by Expanded.
               Flexible(
                 fit: FlexFit.loose,
-                // The badge carries its own size; padding here ate the height
-                // and clamped the 44px square into a 44x30 oval.
-                // Same fixed square as the avatar badge; the plain icons
-                // stay unclipped, they just get the same reliable sizing.
                 child:
                     badge ??
                     SizedBox(
@@ -119,17 +116,18 @@ class _MenuSlot extends StatelessWidget {
   }
 }
 
-class CameraButton extends StatefulWidget {
-  final VoidCallback onTap;
-  const CameraButton({super.key, required this.onTap});
+class QuickButton extends StatefulWidget {
+  final ValueChanged<int> onHold;
+
+  const QuickButton({super.key, required this.onHold});
 
   @override
-  State<CameraButton> createState() => _CameraButtonState();
+  State<QuickButton> createState() => _QuickButtonState();
 }
 
-class _CameraButtonState extends State<CameraButton>
+class _QuickButtonState extends State<QuickButton>
     with SingleTickerProviderStateMixin {
-  // 2.5 s level → lift → hold → gravity drop → 10 s level, then repeat.
+  // 4 s level → lift → hold → gravity drop → 10 s level, then repeat.
   static const _breakBeforeMs = 4000;
   static const _liftMs = 300;
   static const _holdMs = 600;
@@ -153,66 +151,72 @@ class _CameraButtonState extends State<CameraButton>
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: YeKe.rotom,
-      shape: const CircleBorder(),
-      elevation: 6,
-      shadowColor: Color(0x73000000),
-      child: InkWell(
-        onTap: widget.onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          height: _livestreamBtnHeight,
-          width: _livestreamBtnHeight,
-          padding: const EdgeInsets.all(6),
-          alignment: Alignment.center,
-          // Animate the slot, not the asset — swapping the image later keeps
-          // the motion. Pivot is bottom-left so that corner never moves: the
-          // camera is aslant, gravity drops the right side level, tiny bump.
-          child: AnimatedBuilder(
-            animation: _nod,
-            builder: (_, camera) {
-              final ms = _nod.value * _cycle.inMilliseconds;
-              // Starts at zero — the same as the untransformed button — so
-              // there is no jump when the controller begins or loops.
-              var angle = 0.0;
-              final active = ms - _breakBeforeMs;
-              if (active >= 0 && active < _activeMs) {
-                if (active < _liftMs) {
-                  // Lift into the aslant pose from where it already sits.
-                  angle = _tilt * Curves.easeOut.transform(active / _liftMs);
-                } else if (active < _liftMs + _holdMs) {
-                  // Hold at the taller pose for 0.6 s before gravity wins.
-                  angle = _tilt;
-                } else {
-                  final f = (active - _liftMs - _holdMs) / _fallMs;
-                  angle = _tilt * (1 - Curves.easeIn.transform(f));
-                  if (f > 0.75) {
-                    // Small settle after the right side hits level ground.
-                    final b = (f - 0.75) / 0.25;
-                    angle += 0.022 * math.sin(b * math.pi) * (1 - b);
+    return ValueListenableBuilder(
+      valueListenable: QuickActionService.index,
+      builder: (_, index, _) => Material(
+        color: YeKe.rotom,
+        shape: const CircleBorder(),
+        elevation: 6,
+        shadowColor: Color(0x73000000),
+        child: InkWell(
+          onLongPress: () => widget.onHold(index),
+          customBorder: const CircleBorder(),
+          child: HoverTooltip(
+            title: index == 0 ? 'Record photo' : 'Set Ping',
+            subtitle: 'Hold button to activate',
+            textAlign: TextAlign.start,
+            child: Container(
+              height: _quickBtnHeight,
+              width: _quickBtnHeight,
+              padding: const EdgeInsets.all(6),
+              alignment: Alignment.center,
+              // Animate the slot, not the asset — swapping between Camera and
+              // Matchbox keeps the motion. Pivot is bottom-left so that corner
+              // never moves: lift aslant, hold, gravity drop, tiny settle bump.
+              child: AnimatedBuilder(
+                animation: _nod,
+                builder: (_, camera) {
+                  final ms = _nod.value * _cycle.inMilliseconds;
+                  // Starts at zero — the same as the untransformed button — so
+                  // there is no jump when the controller begins or loops.
+                  var angle = 0.0;
+                  final active = ms - _breakBeforeMs;
+                  if (active >= 0 && active < _activeMs) {
+                    if (active < _liftMs) {
+                      // Lift into the aslant pose from where it already sits.
+                      angle =
+                          _tilt * Curves.easeOut.transform(active / _liftMs);
+                    } else if (active < _liftMs + _holdMs) {
+                      // Hold at the taller pose for 0.6 s before gravity wins.
+                      angle = _tilt;
+                    } else {
+                      final f = (active - _liftMs - _holdMs) / _fallMs;
+                      angle = _tilt * (1 - Curves.easeIn.transform(f));
+                      if (f > 0.75) {
+                        // Small settle after the right side hits level ground.
+                        final b = (f - 0.75) / 0.25;
+                        angle += 0.022 * math.sin(b * math.pi) * (1 - b);
+                      }
+                    }
                   }
-                }
-              }
-              return Transform(
-                alignment: Alignment.bottomLeft,
-                transform: Matrix4.rotationZ(angle),
-                child: camera,
-              );
-            },
-            child: ValueListenableBuilder<int>(
-              valueListenable: QuickActionService.index,
-              builder: (_, index, _) => AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                switchInCurve: Curves.easeOut,
-                switchOutCurve: Curves.easeIn,
-                transitionBuilder: (child, animation) => ScaleTransition(
-                  scale: animation,
-                  child: FadeTransition(opacity: animation, child: child),
-                ),
-                child: Image.asset(
-                  QuickActionService.items[index].asset,
-                  key: ValueKey(index),
+                  return Transform(
+                    alignment: Alignment.bottomLeft,
+                    transform: Matrix4.rotationZ(angle),
+                    child: camera,
+                  );
+                },
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) => ScaleTransition(
+                    scale: animation,
+                    child: FadeTransition(opacity: animation, child: child),
+                  ),
+                  child: Image.asset(
+                    QuickActionService.items[index].asset,
+                    key: ValueKey(index),
+                  ),
                 ),
               ),
             ),
