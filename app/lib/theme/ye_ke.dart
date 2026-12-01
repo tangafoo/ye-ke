@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 /// Cool, dark, blue. One hot accent (protest red) for tension.
 /// Chrome is loud; the law (later) will be calm. This is the loud surface.
 class YeKe {
-  static const white = Color(0xFFF5F5F5); // near-black navy
+  static const white = Color(0xFFF5F5F5); // off-white
   static const bg1 = Color(0xFF262c34); // deep blue
   static const abyss = Color(0xFF12161B); // below the bar, behind the indicator
   static const glow = Color(0xFF2E6BFF); // electric blue (search glow)

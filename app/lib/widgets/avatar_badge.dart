@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../services/avatar_state.dart';
 
-/// The User tab icon. With no avatar it's just the purple asset. Once a picture
-/// exists, the icon coin-flips to it every 10 s, holds, and flips back.
+/// The Profile tab icon. With no avatar it's just the purple asset. Once a
+/// picture exists, the icon coin-flips to it every 10 s, holds, and flips back.
 ///
 /// No perspective divide on purpose — a plain rotateY reads as a coin squash
 /// and, unlike a perspective tilt, never enlarges the edges.

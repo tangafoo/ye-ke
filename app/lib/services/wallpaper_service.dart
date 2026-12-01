@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/ye_ke.dart';
 
 /// One wallpaper and the chrome that belongs to it. The border travels with
-/// the picture, so swapping the background swaps the Ledger panel's edge too.
+/// the picture, so swapping the background swaps the Saved panel's edge too.
 class Wallpaper {
   const Wallpaper(this.asset, this.border, this.name);
 

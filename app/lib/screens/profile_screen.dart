@@ -575,8 +575,6 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   Widget build(BuildContext context) {
-    // Same desktop cut-off as the camera FAB in main.dart. Both platforms get
-    // a wallpaper now, but from their own local sets.
     final isDesktop = _desktop ?? Breakpoints.isDesktop(context);
     final wallpapers = WallpaperService.forPlatform(isDesktop);
     // A web window can cross the 600px cut-off mid-session; never index the
@@ -674,8 +672,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                       // Default is hardEdge, which would slice the avatar.
                                       clipBehavior: Clip.none,
                                       children: [
-                                        // Top padding clears the avatar hanging over the corner:
-                                        // centre y=8, radius 32 → bottom edge at y=40.
+                                        // Top and right padding reserve the overhang so the avatar
+                                        // and its change button sit proud of the card's top-right corner.
                                         Padding(
                                           padding: EdgeInsets.only(
                                             top: _avatarTopOverhang,
@@ -780,9 +778,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                           url: _avatarUrl,
                                                           busy: _busy,
                                                           onTap: _onAvatarTap,
-                                                          // Own detector for the part overlapping the
-                                                          // card, where the wallpaper layer can't win
-                                                          // the gesture arena. Same idempotent methods.
+                                                          // Wins the gesture arena over the wallpaper's hold-to-reveal
+                                                          // Listener below, popping out the full-screen avatar overlay.
                                                           onLongPress:
                                                               _startAvatarReveal,
                                                           onLongPressEnd:
@@ -839,9 +836,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   ),
                                 ),
                                 const SizedBox(height: 20),
-                                // Highlighter: black block tight to the glyphs, no radius.
-                                // Align gives loose constraints, so the block is w-fit
-                                // instead of stretching to the Column's full width.
+                                // Section header row: tight black highlighter label on the
+                                // left, badge icon on the right.
 
                                 Wrap(
                                   alignment: WrapAlignment.spaceBetween,
@@ -943,9 +939,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 ),
                                 ...[
                                   const SizedBox(height: 20),
-                                  // One line when it fits — label left, pill right. Wrap
-                                  // falls back to two lines on a narrow screen instead of
-                                  // overflowing; the pill still hugs its own content.
+                                  // Settings rows use Wrap (spaceBetween) so each label/control
+                                  // pair sits on one line when wide and wraps cleanly when narrow.
                                   Align(
                                     alignment: Alignment.centerLeft,
                                     child: ConstrainedBox(
@@ -1630,9 +1625,9 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 }
 
-/// The empty state is a circle, not "nothing": the first-timer still sees a
-/// thing to tap. A tap opens the picker when empty, or the actions sheet when
-/// there's a picture to change or remove.
+/// The empty state is the flower circle, not "nothing": the first-timer still
+/// sees a thing to tap. A tap opens the picker when empty, or the anchored
+/// dropdown when there's a picture to change or remove.
 class _Avatar extends StatelessWidget {
   const _Avatar({
     required this.url,
@@ -1654,7 +1649,7 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Swap the icon for Image.asset once the placeholder art lands.
+    // Default flower avatar shown when no photo is set or while one is decoding.
     final placeholder = CircleAvatar(
       radius: _size / 2,
       backgroundColor: YeKe.cream,
@@ -1688,11 +1683,11 @@ class _Avatar extends StatelessWidget {
                     cacheWidth: (_size * 2).round(),
                     // Never render a blank hole while the bytes are in flight (or
                     // a dead URL is hanging). Same circle as the empty state.
-                    loadingBuilder: (_, child, progress) {
-                      if (progress == null) return child;
+                    frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+                      if (wasSynchronouslyLoaded || frame != null) return child;
                       return placeholder;
                     },
-                    errorBuilder: (_, __, ___) => placeholder,
+                    errorBuilder: (_, _, _) => placeholder,
                   ),
                 ),
               ),

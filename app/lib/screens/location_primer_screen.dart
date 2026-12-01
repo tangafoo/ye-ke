@@ -6,10 +6,10 @@ import '../theme/ye_ke.dart';
 
 enum _PrimerState { unasked, granted, denied }
 
-/// The pre-permission page: says WHY before the OS popup asks. Location is a
-/// routing input — which state you're in decides which authority's powers
-/// apply — so this page earns the native prompt instead of ambushing the
-/// user with it on frame one.
+/// The pre-permission page: says WHY before the OS popup asks. Location powers
+/// nearby police-activity checks, Ping, and Radar View (and later state /
+/// jurisdiction routing) — so this page earns the native prompt instead of
+/// ambushing the user with it on frame one.
 class LocationPrimerScreen extends StatefulWidget {
   final VoidCallback onFinished;
   final bool permissionGiven;

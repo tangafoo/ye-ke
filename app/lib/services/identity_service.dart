@@ -7,7 +7,7 @@ import '../config.dart';
 
 /// Anonymous-first identity. First launch registers a user with the backend —
 /// no signup, no screen — and keeps the id + bearer token in secure storage.
-/// OAuth linking later attaches credentials to this same user id.
+/// Account linking later attaches a handle + password to this same user id.
 ///
 /// Every failure here is silent by design: the app must be fully usable
 /// unidentified, so a failed registration just retries on the next launch.
