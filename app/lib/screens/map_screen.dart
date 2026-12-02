@@ -48,6 +48,15 @@ enum _PanelChoice {
   final String asset;
 }
 
+enum _ScanFilter {
+  pings('Pings'),
+  stories('Cop Stories'),
+  all('All');
+
+  const _ScanFilter(this.label);
+  final String label;
+}
+
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
@@ -64,6 +73,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   );
   final _client = PingClient(baseUrl: apiBaseUrl);
   final _scanClient = ScanClient(baseUrl: apiBaseUrl);
+
+  var _mapReady = false;
+  var _didAutoCenter = false;
 
   static const _twoFingerZoomDistance = 140;
   static const _trackpadZoomDistance = 200;
@@ -226,7 +238,11 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _lastTrackpadScale = 1;
   }
 
-  void _animatedMove(LatLng dest, double destZoom) {
+  void _animatedMove(
+    LatLng dest,
+    double destZoom, {
+    Curve curve = Curves.easeInCubic,
+  }) {
     final cam = _mapController.camera;
     final lat = Tween<double>(begin: cam.center.latitude, end: dest.latitude);
     final lng = Tween<double>(begin: cam.center.longitude, end: dest.longitude);
@@ -234,7 +250,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     if (_moveTick != null) _moveAnim.removeListener(_moveTick!);
     _moveTick = () {
-      final t = Curves.easeInCubic.transform(_moveAnim.value);
+      final t = curve.transform(_moveAnim.value);
       _mapController.move(
         LatLng(lat.transform(t), lng.transform(t)),
         zoom.transform(t),
@@ -246,19 +262,43 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ..forward(from: 0);
   }
 
+  void _fitRange(double rangeM) {
+    final loc = _currentLoc;
+    if (loc == null || !_mapReady) return;
+
+    final dLat = rangeM / 111320.0;
+    final dLng = rangeM / (111320.0 * math.cos(loc.latitude * math.pi / 180.0));
+    final bounds = LatLngBounds(
+      LatLng(loc.latitude - dLat, loc.longitude - dLng),
+      LatLng(loc.latitude + dLat, loc.longitude + dLng),
+    );
+
+    final fullRadarH = MediaQuery.sizeOf(context).height / 3;
+    final fitted = CameraFit.bounds(
+      bounds: bounds,
+      padding: EdgeInsets.fromLTRB(
+        48,
+        fullRadarH + 48,
+        48,
+        kBottomBarHeight + 64,
+      ),
+    ).fit(_mapController.camera);
+
+    _animatedMove(fitted.center, fitted.zoom, curve: Curves.easeIn);
+  }
+
   var _radarFull = false;
   var _busy = false;
+
   // ignore: unused_field
   List<Ping> _pings = []; // waiting for the ping UI
   Timer? _debounce;
 
-  static const _kLat = 'map_lat';
-  static const _kLng = 'map_lng';
   static const _kCity = 'map_city';
 
   var _city = _City.kl;
 
-  LatLng? _start;
+  LatLng? _startingFrame;
   LatLng? _currentLoc;
   StreamSubscription<Position>? _currentLocSub;
 
@@ -275,21 +315,14 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       final prefs = await SharedPreferences.getInstance();
       final prevSelectedCity = _City.values
           .asNameMap()[prefs.getString(_kCity)];
-      final lat = prefs.getDouble(_kLat);
-      final lng = prefs.getDouble(_kLng);
-      if (!mounted) return;
-
-      setState(() {
-        if (prevSelectedCity != null) _city = prevSelectedCity;
-        _start = lat != null && lng != null ? LatLng(lat, lng) : _city.center;
-      });
-
-      unawaited(_followLocation());
+      if (prevSelectedCity != null) _city = prevSelectedCity;
     } catch (e) {
-      debugPrint("[SharedPreference] load failed: $e");
-    } finally {
-      _start = _city.center;
+      debugPrint("[SharedPrefs] load failed: $e");
     }
+    if (!mounted) return;
+    setState(() => _startingFrame = _city.center);
+
+    unawaited(_followLocation());
   }
 
   Future<void> _followLocation() async {
@@ -302,24 +335,27 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
       _startStream();
 
-      final pos =
-          await _lastKnown() ??
-          await Geolocator.getCurrentPosition(
-            // locationSettings: const LocationSettings(
-            //   accuracy: LocationAccuracy.medium,
-            //   timeLimit: Duration(seconds: 15),
-            // ),
-            // TODO: Revert this to top LocationSettings const on LIVE
-            locationSettings: AndroidSettings(
-              accuracy: LocationAccuracy.medium,
-              forceLocationManager: true,
-              timeLimit: const Duration(seconds: 15),
-            ),
-          );
-      if (!mounted || !LocationState.granted) return;
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 15),
+          ),
+        );
+      } catch (e) {
+        debugPrint('[map] fresh location input failed: $e');
+        pos = await _lastKnown();
+      }
+      if (pos == null || !mounted || !LocationState.granted) return;
 
       final fix = LatLng(pos.latitude, pos.longitude);
+      debugPrint('[map] fix ${fix.latitude}, ${fix.longitude}');
       setState(() => _currentLoc = fix);
+      if (_mapReady && !_didAutoCenter) {
+        _didAutoCenter = true;
+        _animatedMove(fix, 16);
+      }
     } catch (e) {
       debugPrint("could not get current position: $e");
     } finally {
@@ -330,20 +366,22 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _startStream() {
     _currentLocSub ??=
         Geolocator.getPositionStream(
-          // locationSettings: const LocationSettings(
-          //   accuracy: LocationAccuracy.medium,
-          //   distanceFilter: 5,
-          // ),
-          // TODO: Revert this to the LocationSettings const above on LIVE
-          locationSettings: AndroidSettings(
-            accuracy: LocationAccuracy.medium,
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
             distanceFilter: 5,
-            forceLocationManager: true,
           ),
-        ).listen((pos) {
-          if (!mounted) return;
-          setState(() => _currentLoc = LatLng(pos.latitude, pos.longitude));
-        }, onError: (_) {});
+        ).listen(
+          (pos) {
+            debugPrint('[map] stream ${pos.latitude} ${pos.longitude}');
+            if (!mounted) return;
+            setState(() => _currentLoc = LatLng(pos.latitude, pos.longitude));
+          },
+          onError: (Object e) {
+            debugPrint('[map] stream error: $e');
+            _currentLocSub?.cancel();
+            _currentLocSub = null;
+          },
+        );
   }
 
   void _onLocationSignal() {
@@ -364,13 +402,16 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<Position?> _lastKnown() async {
     try {
       // I guess this is a separate thing from the 4 LatLng selector. preserve this.
-      // return await Geolocator.getLastKnownPosition().timeout(
-      //   const Duration(seconds: 3),
-      // );
-      // TODO: Revert back to top on LIVE
-      return await Geolocator.getLastKnownPosition(
-        forceAndroidLocationManager: true,
-      ).timeout(const Duration(seconds: 3));
+      final last = await Geolocator.getLastKnownPosition().timeout(
+        const Duration(seconds: 3),
+      );
+      if (last == null) return null;
+      if (DateTime.now().difference(last.timestamp) >
+          const Duration(minutes: 5)) {
+        return null;
+      }
+
+      return last;
     } catch (_) {
       return null;
     }
@@ -474,6 +515,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Succinct is the resting state: one selected panel button, the label and
   /// a still-sweeping mini radar. Full is the 1/4 controls + 3/4 radar layout.
+  var _filter = _ScanFilter.all;
   var _selection = _PanelChoice.stories;
   static const _radarTransition = Duration(milliseconds: 300);
 
@@ -608,13 +650,18 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   static const _rangeMeters = <double>[50, 200, 500, 1000, 2000];
 
   double _currentRange = 50;
+  var _adjustingRange = false;
   int _cursorIndex = 0;
 
   int get _rangeIndex => _rangeMeters.indexOf(_currentRange);
 
-  String get _rangeLabel => _currentRange >= 1000
-      ? '${(_currentRange / 1000).toStringAsFixed(0)}km'
-      : '${_currentRange.round()}m';
+  String get _rangeLabel {
+    if (_rangeIndex == 0) return 'Nearby';
+    if (_rangeIndex == _rangeMeters.length - 1) return "Max.";
+    return _currentRange >= 1000
+        ? '${(_currentRange / 1000).toStringAsFixed(0)}km'
+        : '${_currentRange.round()}m';
+  }
 
   Widget _fullRadar() {
     return Stack(
@@ -665,7 +712,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         ),
                         _PanelChoice.range => Center(
                           child: Container(
-                            color: YeKe.night.withValues(alpha: 0.5),
+                            color: YeKe.cream.withValues(alpha: 0.6),
                             child: Column(
                               mainAxisSize: MainAxisSize.max,
                               children: [
@@ -693,14 +740,68 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                     quarterTurns: 3,
                                     child: RadarRangeSlider(
                                       value: _rangeIndex.toDouble(),
+                                      onChangeStart: (_) {
+                                        setState(() => _adjustingRange = true);
+                                        _fitRange(_currentRange);
+                                      },
                                       onChanged: (double newValue) {
-                                        setState(
-                                          () => _currentRange =
-                                              _rangeMeters[newValue.round()],
-                                        );
+                                        final next =
+                                            _rangeMeters[newValue.round()];
+                                        if (next == _currentRange) return;
+                                        setState(() => _currentRange = next);
+                                        _fitRange(next);
+                                      },
+                                      onChangeEnd: (_) {
+                                        setState(() => _adjustingRange = false);
                                       },
                                     ),
                                   ),
+                                ),
+                                MenuAnchor(
+                                  style: const MenuStyle(
+                                    backgroundColor: WidgetStatePropertyAll(
+                                      YeKe.bg1,
+                                    ),
+                                    elevation: WidgetStatePropertyAll(0),
+                                    padding: WidgetStatePropertyAll(
+                                      EdgeInsets.zero,
+                                    ),
+                                  ),
+                                  builder: (context, controller, _) =>
+                                      GestureDetector(
+                                        onTap: () => controller.isOpen
+                                            ? controller.close()
+                                            : controller.open(),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                _filter.label,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Faculty',
+                                                ),
+                                              ),
+                                              const Icon(
+                                                Icons.arrow_drop_down,
+                                                size: 16,
+                                                color: YeKe.glow,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  menuChildren: [
+                                    for (final f in _ScanFilter.values)
+                                      MenuItemButton(
+                                        onPressed: () =>
+                                            setState(() => _filter = f),
+                                        child: Text(f.label),
+                                      ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -728,7 +829,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     height: 24,
                     child: Center(
                       child: Text(
-                        'Scanner 1.0 ACAB',
+                        'YeKe Scanner 1.0',
                         style: TextStyle(
                           fontFamily: 'Faculty',
                           color: YeKe.bg1,
@@ -883,6 +984,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   LatLng? _tapped;
 
   static const _bubbleW = 210.0;
+  static const _bubbleScanRadiusM = 200.0;
   static const _bubbleH = 150.0;
   static const _bubbleMargin = 8.0;
 
@@ -910,7 +1012,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _showIncidents(List<Map<String, dynamic>> incidents) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: YeKe.white,
+      backgroundColor: YeKe.cream,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => DraggableScrollableSheet(
@@ -919,7 +1021,12 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         minChildSize: 0.25,
         maxChildSize: 0.9,
         builder: (_, scroll) => incidents.isEmpty
-            ? const Center(child: Text('No cop stories here yet'))
+            ? const Center(
+                child: Text(
+                  'No cop stories here yet',
+                  style: TextStyle(color: YeKe.night),
+                ),
+              )
             : ListView.builder(
                 controller: scroll,
                 itemCount: incidents.length,
@@ -933,6 +1040,72 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  var _scanning = false;
+
+  Future<void> _scanAt(LatLng point, {required double radiusM}) async {
+    if (_scanning) return;
+    setState(() {
+      _scanning = true;
+      if (!_radarFull) _radarFull = true;
+    });
+
+    try {
+      // the preview (street photos) comes back first; the scan keeps sweeping
+      _scanClient
+          .preview(point)
+          .then((pre) {
+            final imgs = pre?['images'] as List<dynamic>? ?? const [];
+            debugPrint(
+              '[scan] preview: ${imgs.length} street photos (${pre?['from']})',
+            );
+            for (final im in imgs.cast<Map<String, dynamic>>()) {
+              debugPrint(
+                '  ${(im['distance_m'] as num).round()}m ${im['thumb_url']}',
+              );
+            }
+          })
+          .catchError((Object e) => debugPrint('[scan] preview failed: $e'));
+
+      final res = await _scanClient.scan(point, radiusM: radiusM);
+      if (res == null) {
+        debugPrint('[scan] no response');
+        return;
+      }
+      final incidents = res['incidents'] as List<dynamic>? ?? const [];
+      final police = res['police'] as List<dynamic>? ?? const [];
+      debugPrint(
+        '[scan] ${incidents.length} incidents, ${police.length} police stations, lanes ran: ${res['lanes']}',
+      );
+      for (final i in incidents.cast<Map<String, dynamic>>()) {
+        final m = (i['distance_m'] as num).round();
+        final date = (i['first_published'] as String? ?? '').split('T').first;
+        final articles = i['articles'] as List<dynamic>? ?? const [];
+        debugPrint(
+          '  ${m}m [${i['status']}] x${articles.length} ${i['place_name']} | ${i['title']} $date',
+        );
+        if ((i['image_url'] as String? ?? '').isNotEmpty) {
+          debugPrint('      photo ${i['image_url']}');
+        }
+      }
+      for (final p in police.cast<Map<String, dynamic>>()) {
+        debugPrint(
+          '  police ${(p['distance_m'] as num).round()}m ${p['title']}',
+        );
+      }
+
+      if (!mounted) return;
+      if (_showStories) {
+        _showIncidents(incidents.cast<Map<String, dynamic>>());
+      }
+    } catch (e) {
+      debugPrint('[scan] failed: $e');
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  bool get _showStories => _filter != _ScanFilter.pings;
+
   Future<void> _onMapAction(_MapAction action) async {
     final point = _tapped!;
 
@@ -941,60 +1114,16 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       case _MapAction.addMarker:
         debugPrint('ok $point');
       case _MapAction.scanHere:
-        try {
-          // the preview (street photos) comes back first; the scan keeps sweeping
-          _scanClient
-              .preview(point)
-              .then((pre) {
-                final imgs = pre?['images'] as List<dynamic>? ?? const [];
-                debugPrint(
-                  '[scan] preview: ${imgs.length} street photos (${pre?['from']})',
-                );
-                for (final im in imgs.cast<Map<String, dynamic>>()) {
-                  debugPrint(
-                    '  ${(im['distance_m'] as num).round()}m ${im['thumb_url']}',
-                  );
-                }
-              })
-              .catchError(
-                (Object e) => debugPrint('[scan] preview failed: $e'),
-              );
-
-          final res = await _scanClient.scan(point, radiusM: _currentRange);
-          if (res == null) {
-            debugPrint('[scan] no response');
-            return;
-          }
-          final incidents = res['incidents'] as List<dynamic>? ?? const [];
-          final police = res['police'] as List<dynamic>? ?? const [];
-          debugPrint(
-            '[scan] ${incidents.length} incidents, ${police.length} police stations, lanes ran: ${res['lanes']}',
-          );
-          for (final i in incidents.cast<Map<String, dynamic>>()) {
-            final m = (i['distance_m'] as num).round();
-            final date = (i['first_published'] as String? ?? '')
-                .split('T')
-                .first;
-            final articles = i['articles'] as List<dynamic>? ?? const [];
-            debugPrint(
-              '  ${m}m [${i['status']}] x${articles.length} ${i['place_name']} | ${i['title']} $date',
-            );
-            if ((i['image_url'] as String? ?? '').isNotEmpty) {
-              debugPrint('      photo ${i['image_url']}');
-            }
-          }
-          for (final p in police.cast<Map<String, dynamic>>()) {
-            debugPrint(
-              '  police ${(p['distance_m'] as num).round()}m ${p['title']}',
-            );
-          }
-
-          if (!mounted) return;
-          _showIncidents(incidents.cast<Map<String, dynamic>>());
-        } catch (e) {
-          debugPrint('[scan] failed: $e');
-        }
+        await _scanAt(point, radiusM: _bubbleScanRadiusM);
     }
+  }
+
+  Future<void> _scanCurrentLoc() async {
+    final point = _currentLoc;
+    if (point == null) return;
+
+    HapticFeedback.selectionClick();
+    await _scanAt(point, radiusM: _currentRange);
   }
 
   @override
@@ -1014,7 +1143,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         child: Stack(
           children: [
             Positioned.fill(
-              child: _start == null
+              child: _startingFrame == null
                   ? const Center(
                       child: CircularProgressIndicator(color: YeKe.rotom),
                     )
@@ -1039,8 +1168,16 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               onPointerMove: _onMapPointerMove,
                               onPointerUp: _onMapPointerUp,
                               onPointerCancel: _onMapPointerCancel,
-                              onMapReady: _refresh,
-                              initialCenter: _start!,
+                              onMapReady: () {
+                                _mapReady = true;
+                                _refresh();
+                                final fix = _currentLoc;
+                                if (fix != null) {
+                                  _didAutoCenter = true;
+                                  _animatedMove(fix, 16);
+                                }
+                              },
+                              initialCenter: _startingFrame!,
                               initialZoom: _startZoom,
                               onMapEvent: _onMapEvent,
                               maxZoom: 22,
@@ -1064,9 +1201,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               ),
                               if (_currentLoc != null) ...[
                                 _RangePulseLayer(
-                                  key: ValueKey(_currentRange),
                                   point: _currentLoc!,
                                   rangeM: _currentRange,
+                                  adjusting: _adjustingRange,
                                 ),
                                 MarkerLayer(
                                   markers: [
@@ -1120,110 +1257,178 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                         ),
                                         child: Column(
                                           children: [
-                                            Container(
-                                              padding: const EdgeInsets.all(8),
-                                              decoration: BoxDecoration(
-                                                color: YeKe.paint.withValues(
-                                                  alpha: 0.9,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    'MARKER'.characters.join(
-                                                      '\n',
-                                                    ),
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      height: 1.2,
-                                                      fontSize: 12,
-                                                      fontFamily: 'Chelsea',
-                                                      color: YeKe.night,
-                                                    ),
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              child: BackdropFilter(
+                                                filter: YeKeFilters.blurSm,
+                                                child: Container(
+                                                  padding: const EdgeInsets.all(
+                                                    8,
                                                   ),
-                                                  const SizedBox(width: 12),
-                                                  Column(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment.start,
+                                                  decoration: BoxDecoration(
+                                                    color: YeKe.night
+                                                        .withValues(alpha: 0.2),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
                                                     children: [
-                                                      FilledButton(
-                                                        style: FilledButton.styleFrom(
-                                                          backgroundColor:
-                                                              YeKe.stand,
-                                                          visualDensity:
-                                                              VisualDensity
-                                                                  .compact,
-                                                          tapTargetSize:
-                                                              MaterialTapTargetSize
-                                                                  .shrinkWrap,
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                vertical: 0,
-                                                                horizontal: 8,
-                                                              ),
-                                                          textStyle:
-                                                              const TextStyle(
-                                                                fontSize: 14,
-                                                                color: YeKe.bg1,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w500,
-                                                              ),
+                                                      Text(
+                                                        'MARKER'.characters
+                                                            .join('\n'),
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          height: 1.2,
+                                                          fontSize: 12,
+                                                          fontFamily: 'Chelsea',
+                                                          color: YeKe.night,
                                                         ),
-                                                        onPressed: () =>
-                                                            _onMapAction(
-                                                              _MapAction
-                                                                  .addMarker,
-                                                            ),
-                                                        child: Text('Add Ping'),
                                                       ),
-                                                      const SizedBox(height: 6),
-                                                      FilledButton(
-                                                        style: FilledButton.styleFrom(
-                                                          backgroundColor:
-                                                              YeKe.glow,
-                                                          visualDensity:
-                                                              VisualDensity
-                                                                  .compact,
-                                                          tapTargetSize:
-                                                              MaterialTapTargetSize
-                                                                  .shrinkWrap,
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                vertical: 0,
-                                                                horizontal: 8,
-                                                              ),
-                                                          textStyle:
-                                                              const TextStyle(
-                                                                fontSize: 14,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w500,
-                                                              ),
-                                                        ),
-                                                        onPressed: () =>
-                                                            _onMapAction(
-                                                              _MapAction
-                                                                  .scanHere,
+                                                      const SizedBox(width: 12),
+                                                      Column(
+                                                        mainAxisAlignment:
+                                                            MainAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Container(
+                                                            decoration: BoxDecoration(
+                                                              boxShadow: [
+                                                                BoxShadow(
+                                                                  blurRadius: 6,
+                                                                  offset:
+                                                                      Offset(
+                                                                        0,
+                                                                        4,
+                                                                      ),
+                                                                  blurStyle:
+                                                                      BlurStyle
+                                                                          .inner,
+                                                                ),
+                                                              ],
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    12,
+                                                                  ),
+                                                              color: YeKe.rotom,
                                                             ),
-                                                        child: Text(
-                                                          'Scan here',
-                                                        ),
+                                                            child: FilledButton(
+                                                              style: FilledButton.styleFrom(
+                                                                backgroundColor:
+                                                                    YeKe.door,
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tapTargetSize:
+                                                                    MaterialTapTargetSize
+                                                                        .shrinkWrap,
+                                                                padding:
+                                                                    const EdgeInsets.symmetric(
+                                                                      vertical:
+                                                                          0,
+                                                                      horizontal:
+                                                                          8,
+                                                                    ),
+                                                                textStyle: const TextStyle(
+                                                                  fontSize: 14,
+                                                                  color:
+                                                                      YeKe.bg1,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w500,
+                                                                ),
+                                                              ),
+                                                              onPressed: () =>
+                                                                  _onMapAction(
+                                                                    _MapAction
+                                                                        .addMarker,
+                                                                  ),
+                                                              child: Text(
+                                                                'Add Ping',
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 9,
+                                                          ),
+                                                          Container(
+                                                            decoration: BoxDecoration(
+                                                              boxShadow: [
+                                                                BoxShadow(
+                                                                  blurRadius: 6,
+                                                                  offset:
+                                                                      Offset(
+                                                                        0,
+                                                                        4,
+                                                                      ),
+                                                                  blurStyle:
+                                                                      BlurStyle
+                                                                          .inner,
+                                                                ),
+                                                              ],
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    12,
+                                                                  ),
+                                                              color: YeKe.rotom,
+                                                            ),
+                                                            child: FilledButton(
+                                                              style: FilledButton.styleFrom(
+                                                                backgroundColor:
+                                                                    Colors
+                                                                        .transparent,
+                                                                shadowColor: Colors
+                                                                    .transparent,
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tapTargetSize:
+                                                                    MaterialTapTargetSize
+                                                                        .shrinkWrap,
+                                                                padding:
+                                                                    const EdgeInsets.symmetric(
+                                                                      vertical:
+                                                                          0,
+                                                                      horizontal:
+                                                                          8,
+                                                                    ),
+                                                                textStyle: const TextStyle(
+                                                                  fontSize: 14,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w500,
+                                                                ),
+                                                              ),
+                                                              onPressed: () =>
+                                                                  _onMapAction(
+                                                                    _MapAction
+                                                                        .scanHere,
+                                                                  ),
+                                                              child: Text(
+                                                                'Scan here',
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ],
                                                   ),
-                                                ],
+                                                ),
                                               ),
                                             ),
-                                            const CustomPaint(
+                                            CustomPaint(
                                               size: Size(16, 10),
                                               painter: _ArrowPainter(
-                                                YeKe.paint,
+                                                YeKe.night.withValues(
+                                                  alpha: 0.3,
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -1261,6 +1466,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                 child: AnimatedOpacity(
                                   opacity: _dragRegistered ? 0 : 1,
                                   duration: const Duration(seconds: 1),
+                                  curve: Curves.decelerate,
                                   child: Directionality(
                                     textDirection: TextDirection.rtl,
                                     child: MenuAnchor(
@@ -1359,6 +1565,48 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                   ),
                                 ),
                               ),
+                              if (_currentLoc != null) ...[
+                                const SizedBox(width: 8),
+                                IgnorePointer(
+                                  ignoring: _dragRegistered,
+                                  child: AnimatedOpacity(
+                                    opacity: _dragRegistered ? 0 : 1,
+                                    duration: const Duration(milliseconds: 700),
+                                    curve: Curves.easeInOut,
+                                    child: FilledButton(
+                                      onPressed: _scanning
+                                          ? null
+                                          : _scanCurrentLoc,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: YeKe.rotom,
+                                        foregroundColor: YeKe.white,
+                                        disabledBackgroundColor: YeKe.dusky
+                                            .withValues(alpha: 0.5),
+                                        elevation: 4,
+                                        shadowColor: Colors.black54,
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 9,
+                                        ),
+                                        textStyle: const TextStyle(
+                                          fontSize: 14,
+                                          fontFamily: 'Chelsea',
+                                        ),
+                                      ),
+                                      child: _scanning
+                                          ? const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: YeKe.white,
+                                              ),
+                                            )
+                                          : const Text('Scan'),
+                                    ),
+                                  ),
+                                ),
+                              ],
                               const SizedBox(width: 8),
                               ValueListenableBuilder<LocationPermission?>(
                                 valueListenable: LocationState.permission,
@@ -1418,37 +1666,132 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
 class _RangePulseLayer extends StatefulWidget {
   const _RangePulseLayer({
-    super.key,
     required this.point,
     required this.rangeM,
+    required this.adjusting,
   });
 
   final LatLng point;
   final double rangeM;
+  final bool adjusting;
 
   @override
   State<_RangePulseLayer> createState() => _RangePulseLayerState();
 }
 
 class _RangePulseLayerState extends State<_RangePulseLayer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2600),
   )..repeat();
 
+  late final _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+
+  late final _morph = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+
+  late double _displayedRangeM = widget.rangeM;
+  Tween<double>? _rangeTween;
+
+  Timer? _resumeTimer;
+  var _showBorder = false;
+
+  void _activateBorder() {
+    _resumeTimer?.cancel();
+    _pulse.stop();
+    _pulse.value = 0;
+    if (!_spin.isAnimating) _spin.repeat();
+    if (!_showBorder) setState(() => _showBorder = true);
+  }
+
+  void _scheduleResume() {
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted || widget.adjusting) return;
+      _spin.stop();
+      setState(() => _showBorder = false);
+      _pulse.repeat();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _morph.addListener(() {
+      final tween = _rangeTween;
+      if (tween != null) {
+        _displayedRangeM = tween.transform(
+          Curves.easeOutCubic.transform(_morph.value),
+        );
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _RangePulseLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (widget.adjusting && !oldWidget.adjusting) {
+      _activateBorder();
+    }
+
+    if (oldWidget.rangeM != widget.rangeM) {
+      _activateBorder();
+      _rangeTween = Tween<double>(begin: _displayedRangeM, end: widget.rangeM);
+      _morph.forward(from: 0);
+
+      if (!widget.adjusting) _scheduleResume();
+    } else if (!widget.adjusting && oldWidget.adjusting) {
+      _scheduleResume();
+    }
+  }
+
   @override
   void dispose() {
+    _resumeTimer?.cancel();
     _pulse.dispose();
+    _spin.dispose();
+    _morph.dispose();
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext contex) {
+    final camera = MapCamera.of(context);
+
     return RepaintBoundary(
       child: AnimatedBuilder(
-        animation: _pulse,
+        animation: Listenable.merge([_pulse, _spin, _morph]),
         builder: (context, _) {
+          if (_showBorder) {
+            final center = camera.latLngToScreenOffset(widget.point);
+            final edgeLat = LatLng(
+              widget.point.latitude + (_displayedRangeM / 111320.0),
+              widget.point.longitude,
+            );
+            final radiusPx =
+                (camera.latLngToScreenOffset(edgeLat) - center).distance;
+
+            return IgnorePointer(
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _SpiningRangePainter(
+                  center: center,
+                  radiusPx: radiusPx,
+                  angle: _spin.value * 2 * math.pi,
+                  color: YeKe.door.withValues(alpha: 0.5),
+                ),
+              ),
+            );
+          }
+
           final t = const Interval(
             0,
             1600 / 2600,
@@ -1461,7 +1804,7 @@ class _RangePulseLayerState extends State<_RangePulseLayer>
                 point: widget.point,
                 radius: widget.rangeM * t,
                 useRadiusInMeter: true,
-                color: YeKe.road.withValues(alpha: 0.5 * (1 - t)),
+                color: YeKe.stand.withValues(alpha: 0.5 * (1 - t)),
               ),
             ],
           );
@@ -1469,6 +1812,47 @@ class _RangePulseLayerState extends State<_RangePulseLayer>
       ),
     );
   }
+}
+
+class _SpiningRangePainter extends CustomPainter {
+  const _SpiningRangePainter({
+    required this.center,
+    required this.radiusPx,
+    required this.angle,
+    required this.color,
+  });
+
+  final Offset center;
+  final double radiusPx;
+  final double angle;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (radiusPx <= 0) return;
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeCap = StrokeCap.butt;
+
+    const segments = 27;
+    const sweep = (2 * math.pi / segments) * 0.6;
+    final rect = Rect.fromCircle(center: center, radius: radiusPx);
+
+    for (var i = 0; i < segments; i++) {
+      final start = angle + (i * 2 * math.pi / segments);
+      canvas.drawArc(rect, start, sweep, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpiningRangePainter old) =>
+      old.center != center ||
+      old.radiusPx != radiusPx ||
+      old.angle != angle ||
+      old.color != color;
 }
 
 class _ArrowPainter extends CustomPainter {

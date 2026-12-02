@@ -11,10 +11,14 @@ class RadarRangeSlider extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.onChangeStart,
+    this.onChangeEnd,
   });
 
   final double value;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeStart;
+  final ValueChanged<double>? onChangeEnd;
 
   @override
   State<RadarRangeSlider> createState() => _RadarRangeSliderState();
@@ -74,6 +78,8 @@ class _RadarRangeSliderState extends State<RadarRangeSlider> {
         max: 4,
         divisions: 4,
         onChanged: widget.onChanged,
+        onChangeStart: widget.onChangeStart,
+        onChangeEnd: widget.onChangeEnd,
       ),
     );
   }

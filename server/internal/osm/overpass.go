@@ -21,14 +21,16 @@ import (
 const (
 	defaultUserAgent = "YeKe/0.1 (+https://github.com/tangafoo/ye-ke)"
 	maxBodyBytes     = 16 << 20
+	mirrorTimeout    = 15 * time.Second
 )
 
 // mirrors are public Overpass instances, tried in order. The main one returns
 // 502/504 when it's overloaded, which is often.
 var mirrors = []string{
 	"https://overpass-api.de/api/interpreter",
-	"https://overpass.private.coffee/api/interpreter",
+	"https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 	"https://overpass.kumi.systems/api/interpreter",
+	"https://overpass.private.coffee/api/interpreter",
 }
 
 type Client struct {
@@ -127,7 +129,7 @@ out geom qt;
 `, filter)
 	}
 
-	q := fmt.Sprintf(`[out:json][timeout:90];
+	q := fmt.Sprintf(`[out:json][timeout:15];
 (
   nwr["amenity"="police"]%[1]s;
   nwr["name"]["amenity"~"^(marketplace|bus_station|place_of_worship|school|college|university|hospital|nightclub|bar|pub|cinema|townhall|courthouse|prison|community_centre|fuel|food_court|casino)$"]%[1]s;
@@ -146,7 +148,9 @@ out tags;`, filter, pois, lat, lng)
 		lastErr  error
 	)
 	for _, endpoint := range c.endpoints {
-		elements, lastErr = c.query(ctx, endpoint, q)
+		mctx, cancel := context.WithTimeout(ctx, mirrorTimeout)
+		elements, lastErr = c.query(mctx, endpoint, q)
+		cancel()
 		if lastErr == nil {
 			break
 		}

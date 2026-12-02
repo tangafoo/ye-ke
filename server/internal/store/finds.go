@@ -98,12 +98,12 @@ const findsNearSQL = `
 		WHERE lat BETWEEN $4 AND $5
 		  AND lng BETWEEN $6 AND $7
 	) f
-	WHERE dist <= $3 + CASE precision
+	WHERE dist <= $3 + LEAST($3, CASE precision
 		WHEN 5 THEN 50    -- venue
 		WHEN 4 THEN 500   -- street / taman
 		WHEN 3 THEN 2000  -- town / suburb
 		ELSE 0
-	END
+	END)
 	ORDER BY precision DESC, dist
 	LIMIT $8;
 `

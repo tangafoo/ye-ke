@@ -15,7 +15,7 @@ import (
 
 const (
 	scanDefaultRadiusM = 500.0
-	scanMaxRadiusM     = 1000.0 // sweep cells are sized for ~500 m scans
+	scanMaxRadiusM     = 2000.0 // sweep cells are sized for ~500 m scans
 
 	sweepBudget  = 90 * time.Second    // cold sweeps take ~30 s; Overpass mirrors can be slow
 	newsCooldown = 24 * time.Hour      // stories keep coming; re-sweep daily
@@ -82,8 +82,9 @@ func (s *byakuganServer) handleScan(w http.ResponseWriter, r *http.Request) {
 
 	region, ok := scan.RegionFor(lat, lng)
 	if !ok {
-		http.Error(w, "scan is not available in this area yet", http.StatusUnprocessableEntity)
-		return
+		// http.Error(w, "scan is not available in this area yet", http.StatusUnprocessableEntity)
+		// return
+		region = scan.Regions[0]
 	}
 
 	ctx := r.Context()
@@ -291,7 +292,8 @@ func (s *byakuganServer) runLanes(ctx context.Context, cell string, region scan.
 		return ran // everything here is already in the table
 	}
 
-	around, err := s.osm.Around(ctx, lat, lng, int(radius))
+	sweepRadius := max(int(radius), int(scanDefaultRadiusM))
+	around, err := s.osm.Around(ctx, lat, lng, sweepRadius)
 	if err != nil {
 		log.Printf("%v", err) // no sweep recorded, so the next scan retries
 		return ran

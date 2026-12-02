@@ -71,7 +71,7 @@ func (s *Store) UserPhotosNear(ctx context.Context, lat, lng, radiusM float64, l
 		FROM (
 			SELECT *, 6371000 * 2 * asin(sqrt(power(sin(radians(lat - $1) / 2), 2) + 
 			cos(radians($1)) * cos(radians(lat)) * 
-			power(sin(radians(lng - $2) / 2), 2)) AS dist
+			power(sin(radians(lng - $2) / 2), 2))) AS dist
 			FROM street_images
 			WHERE source = 'user'
 				AND lat BETWEEN $4 AND $5 
