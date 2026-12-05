@@ -121,6 +121,17 @@ func (s *Store) Credentials(ctx context.Context, handle string) (userID, passwor
 	return userID, passwordHash, nil
 }
 
+// HandleExists reports whether a live (non-deleted) account owns the handle.
+func (s *Store) HandleExists(ctx context.Context, handle string) (bool, error) {
+	var n int
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(*) FROM users WHERE handle = lower($1) AND deleted_at IS NULL AND handle <> '';`, handle).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("handle exists: %w", err)
+	}
+	return n > 0, nil
+}
+
 // (Soft) Delete User
 func (s *Store) DeleteUser(ctx context.Context, userID string) error {
 	tx, err := s.pool.Begin(ctx)

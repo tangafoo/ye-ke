@@ -121,6 +121,24 @@ func (s *yekeServer) handleLink(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"message": "success", "user_id": userID, "handle": handle})
 }
 
+// handleHandleAvailable is a public uniqueness probe for the link modal's
+// handle field (debounced FE). No auth: it reveals only whether a handle is
+// taken, never any account data.
+func (s *yekeServer) handleHandleAvailable(w http.ResponseWriter, r *http.Request) {
+	h := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("handle")))
+	if !validateHandle(h) {
+		http.Error(w, "invalid handle", http.StatusBadRequest)
+		return
+	}
+	exists, err := s.store.HandleExists(r.Context(), h)
+	if err != nil {
+		http.Error(w, "could not check handle", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"available": !exists})
+}
+
 func (s *yekeServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !loginAttempt.allow(clientIP(r)) {
 		http.Error(w, "too many login requests - hackerbot shutting the gates", http.StatusTooManyRequests)

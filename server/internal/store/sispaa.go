@@ -41,3 +41,16 @@ func (s *Store) CountGrievancesToday(ctx context.Context, userID string) (int, e
 	}
 	return count, nil
 }
+
+// InsertGrievancePhoto records one grievance photo's R2 URLs. Photos live under
+// the `grievances/<userId>/` R2 prefix; this row is the analytics handle (per
+// user / per day). session_id correlates the photo to the submission attempt.
+func (s *Store) InsertGrievancePhoto(ctx context.Context, userID, sessionID, imageURL, thumbURL string) error {
+	_, err := s.pool.Exec(ctx, `
+	INSERT INTO grievance_photos (user_id, session_id, image_url, thumb_url)
+	VALUES ($1, $2, $3, $4);`, userID, sessionID, imageURL, thumbURL)
+	if err != nil {
+		return fmt.Errorf("[DB grievance_photos] insert: %w", err)
+	}
+	return nil
+}

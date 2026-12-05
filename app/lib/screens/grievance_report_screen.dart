@@ -15,6 +15,7 @@ import '../theme/filters.dart';
 import '../theme/sway.dart';
 import '../theme/ye_ke.dart';
 import '../widgets/anchored_dropdown.dart';
+import '../widgets/link_account_modal.dart';
 
 /// The grievance form: details + photos + personal block, then Send. Send opens
 /// the brain overlay, fires the SISPAA OTP, and swaps to the ticket screen once
@@ -195,7 +196,12 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
 
     final token = await _identity.token();
     if (token == null) {
-      _toast('Link your account to submit a grievance');
+      YekeToast.show(
+        'Link your account to submit a grievance',
+        actionLabel: 'Link',
+        onAction: () =>
+            showLinkAccountModal(context, behindBottomBar: true),
+      );
       return;
     }
 

@@ -7,6 +7,7 @@ import 'package:byakugan/services/notification_state.dart';
 import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
+import 'package:byakugan/widgets/link_account_modal.dart';
 import 'package:byakugan/services/yeke_toast.dart';
 import 'package:byakugan/widgets/hover_tooltip.dart';
 import 'package:flutter/foundation.dart';
@@ -1058,7 +1059,13 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                             vertical: 2,
                                                           ),
                                                       child: TextButton(
-                                                        onPressed: () {},
+                                                        onPressed: () async {
+                                                          await showLinkAccountModal(
+                                                            context,
+                                                            behindBottomBar: true,
+                                                          );
+                                                          _load();
+                                                        },
                                                         style: TextButton.styleFrom(
                                                           visualDensity:
                                                               VisualDensity

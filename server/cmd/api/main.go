@@ -201,6 +201,7 @@ func main() {
 	mux.HandleFunc("POST /me/avatar", srv.handleAvatarUpload)
 	mux.HandleFunc("DELETE /me/avatar", srv.handleAvatarDelete)
 	mux.HandleFunc("POST /me/link-account", srv.handleLink)
+	mux.HandleFunc("GET /handle-available", srv.handleHandleAvailable)
 	mux.HandleFunc("POST /auth/login", srv.handleLogin)
 	mux.HandleFunc("POST /auth/logout", srv.handleLogout)
 

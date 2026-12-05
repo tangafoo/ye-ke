@@ -20,6 +20,7 @@ import '../widgets/ask_bar.dart';
 import '../theme/breakpoints.dart';
 import '../theme/sway.dart';
 import '../widgets/grievance_card.dart';
+import '../widgets/link_account_modal.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -54,7 +55,11 @@ class _ChatScreenState extends State<ChatScreen> {
     await AccountLinkState.refresh();
     if (!mounted) return;
     if (!AccountLinkState.isLinked) {
-      _showToast('Link your account (handle + password) to submit a grievance.');
+      _showToast(
+        'Link your account to submit a grievance.',
+        actionLabel: 'Link',
+        onAction: () => showLinkAccountModal(context, behindBottomBar: true),
+      );
       return;
     }
 
@@ -146,10 +151,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                     subtitle: Text(
                       a.pathLabels.join(' › '),
-                      style: const TextStyle(
-                        color: YeKe.leather,
-                        fontSize: 12,
-                      ),
+                      style: const TextStyle(color: YeKe.leather, fontSize: 12),
                     ),
                     onTap: () => Navigator.pop(context, a),
                   );
@@ -180,6 +182,7 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 // Top carousel: grievance card now, Recents later. Full-bleed
                 // horizontally, padding lives inside the pages.
+                Text("hi"),
                 Align(
                   alignment: Alignment.topCenter,
                   child: _GrievanceCarousel(

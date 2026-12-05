@@ -1,6 +1,8 @@
 package main
 
 import (
+	"byakugan/internal/blob"
+	"byakugan/internal/scan"
 	"byakugan/internal/sispaa"
 	"byakugan/internal/store"
 	"crypto/rand"
@@ -8,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -37,6 +41,20 @@ func sispaaBase() string {
 	return "https://pcb.spab.gov.my/eApps"
 }
 
+// Suria KLCC — the fallback filing point when the device is outside Malaysia
+// (or has no usable fix), so a grievance always routes to a real MY agency.
+const suriaKLCC = "3.1578,101.7117"
+
+// inMalaysia reuses scan's Malaysia bbox — one source of truth for the border,
+// shared with the scanner rather than duplicated in the client.
+func inMalaysia(lat, lng *float64) bool {
+	if lat == nil || lng == nil {
+		return false
+	}
+	r, ok := scan.RegionFor(*lat, *lng)
+	return ok && r.Code == "MY"
+}
+
 func (g *sispaaGate) sweepExpiredSessions(now time.Time) {
 	for id, e := range g.live {
 		if now.After(e.exp) {
@@ -57,6 +75,14 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 	uid := s.userID(r)
 	if uid == "" {
 		http.Error(w, "cannot submit action form if not registered", http.StatusUnauthorized)
+		return
+	}
+	// A grievance is a real government submission: require a linked account
+	// (handle + password), not just an anonymous id. The FE gates too; this is
+	// the enforcement that can't be bypassed by calling the API directly.
+	prof, err := s.store.Profile(r.Context(), uid)
+	if err != nil || prof.Handle == "" {
+		http.Error(w, "link an account (handle + password) to submit a grievance", http.StatusUnauthorized)
 		return
 	}
 	now := time.Now()
@@ -95,6 +121,14 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 	if err := json.NewDecoder(r.Body).Decode(&sub); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
+	}
+
+	// Outside Malaysia (or no fix) we file from Suria KLCC. Adjust before Begin
+	// so the session — and therefore cpLatLng/cpLocation and the ledger row —
+	// all carry the same clamped point.
+	if lat, lng := sispaa.ParseLatLng(sub.LatLng); !inMalaysia(lat, lng) {
+		sub.LatLng = suriaKLCC
+		sub.Location = "Suria KLCC, Kuala Lumpur"
 	}
 
 	sess, err := s.sispaa.Begin(r.Context(), sub)
@@ -200,7 +234,90 @@ func (s *yekeServer) sispaaFail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 	case errors.Is(err, sispaa.ErrNoTicket):
 		log.Print(err.Error())
+		http.Error(w, "no ticket marker in response; check SPAB for your ID Tiket", http.StatusBadGateway)
 	default:
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	}
+}
+
+// handleGrievancePhoto stores one grievance photo in R2 under the
+// `grievances/<userId>/` prefix (separate from street photos so the founder can
+// look back per user). Mirrors handlePhotoUpload: idempotent, resized, but no
+// lat/lng and no street_images row — these are evidence, not ledger pins.
+func (s *yekeServer) handleGrievancePhoto(w http.ResponseWriter, r *http.Request) {
+	me, ok := s.userHasSession(w, r)
+	if !ok {
+		return
+	}
+	if s.blob == nil {
+		http.Error(w, "photo storage not configured", http.StatusServiceUnavailable)
+		return
+	}
+
+	key := strings.TrimSpace(r.Header.Get("X-Idempotency-Key"))
+	if !idemKeyRE.MatchString(key) {
+		http.Error(w, "missing or invalid X-Key", http.StatusBadRequest)
+		return
+	}
+	sessionID := strings.TrimSpace(r.Header.Get("X-Grievance-Session"))
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxPhotoBytes)
+	if err := r.ParseMultipartForm(4 << 20); err != nil {
+		http.Error(w, "photo too large or malformed", http.StatusRequestEntityTooLarge)
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+
+	f, _, err := r.FormFile("photo")
+	if err != nil {
+		http.Error(w, "missing photo file", http.StatusBadRequest)
+		return
+	}
+	defer f.Close()
+
+	src, err := io.ReadAll(io.LimitReader(f, maxPhotoBytes))
+	if err != nil {
+		http.Error(w, "could not read photo", http.StatusBadRequest)
+		return
+	}
+	switch http.DetectContentType(src) {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		http.Error(w, "only JPEG, PNG, or WebP photos please", http.StatusUnsupportedMediaType)
+		return
+	}
+
+	full, err := blob.Resize(src, fullWidth, 82)
+	if err != nil {
+		http.Error(w, "that file isn't a readable image", http.StatusUnsupportedMediaType)
+		return
+	}
+	thumb, err := blob.Resize(src, thumbWidth, 80)
+	if err != nil {
+		http.Error(w, "that file isn't a readable image", http.StatusUnsupportedMediaType)
+		return
+	}
+
+	prefix := "grievances/" + me + "/" + key
+	fullURL, err := s.blob.Put(r.Context(), prefix+"_1024.jpg", "image/jpeg", full)
+	if err != nil {
+		http.Error(w, "could not store photo [F]", http.StatusServiceUnavailable)
+		return
+	}
+	thumbURL, err := s.blob.Put(r.Context(), prefix+"_256.jpg", "image/jpeg", thumb)
+	if err != nil {
+		http.Error(w, "could not store photo [T]", http.StatusServiceUnavailable)
+		return
+	}
+
+	if err := s.store.InsertGrievancePhoto(r.Context(), me, sessionID, fullURL, thumbURL); err != nil {
+		log.Printf("[grievance] photo stored but ledger write failed: %v", err)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(map[string]string{
+		"image_url": fullURL,
+		"thumb_url": thumbURL,
+	})
 }

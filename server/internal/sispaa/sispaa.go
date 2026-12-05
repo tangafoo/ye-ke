@@ -199,6 +199,9 @@ func (c *Client) Finish(ctx context.Context, s *Session, code string) (Ticket, e
 	return readTicket(string(b))
 }
 
+// ticketRE is a PLACEHOLDER until form #1 shows the real success markup. We
+// have never completed a live submit, so the ID Tiket pattern is unverified —
+// pin it on the first real success page, then re-add ErrNoTicket to the breaker.
 var ticketRE = regexp.MustCompile(`(?i)(?:ID\s*Tiket|No\.?\s*Rujukan|Reference\s*No\.?)\s*[:#]?\s*([A-Z0-9/-]{6,})`)
 
 func readTicket(body string) (Ticket, error) {

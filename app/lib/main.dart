@@ -14,7 +14,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'services/identity_service.dart';
+import 'services/yeke_overlay.dart';
 import 'services/yeke_toast.dart';
+import 'theme/filters.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/bottom_toast.dart';
 
@@ -333,8 +335,57 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   var _tabIndex = 0;
+  var _prevIndex = 0;
+  var _forward = true;
+  late final AnimationController _slide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+    value: 1,
+  );
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  void _goTab(int i) {
+    if (i == _tabIndex) return;
+    setState(() {
+      _prevIndex = _tabIndex;
+      _forward = i > _tabIndex;
+      _tabIndex = i;
+    });
+    _slide.forward(from: 0);
+  }
+
+  /// One-screen slide: the incoming tab enters from the right (forward) or
+  /// left (back), the outgoing exits the opposite way — never traversing
+  /// intermediate tabs. Non-participating tabs stay mounted but offstage.
+  Widget _tabLayer(int i, Widget child) {
+    final active = i == _tabIndex;
+    final sliding = i == _prevIndex && _slide.isAnimating;
+    if (!active && !sliding) return Offstage(offstage: true, child: child);
+    final Offset begin;
+    final Offset end;
+    if (active) {
+      begin = _forward ? const Offset(1, 0) : const Offset(-1, 0);
+      end = Offset.zero;
+    } else {
+      begin = Offset.zero;
+      end = _forward ? const Offset(-1, 0) : const Offset(1, 0);
+    }
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: begin,
+        end: end,
+      ).animate(CurvedAnimation(parent: _slide, curve: Curves.easeOutCirc)),
+      child: child,
+    );
+  }
 
   final _mapKey = GlobalKey<MapScreenState>();
 
@@ -346,7 +397,7 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     // _tabIndex being 1 will (as a state) kinda select the 'Map' screen so no MaterialPageRoute needed - we go by index listeners !
-    setState(() => _tabIndex = 1);
+    _goTab(1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _mapKey.currentState?.centerOnMe();
     });
@@ -358,14 +409,15 @@ class _AppShellState extends State<AppShell> {
       extendBody: true,
       body: Stack(
         children: [
-          IndexedStack(
-            index: _tabIndex,
+          Stack(
             children: [
-              const ChatScreen(),
-              MapScreen(key: _mapKey),
-              const ProfileScreen(),
+              _tabLayer(0, const ChatScreen()),
+              _tabLayer(1, MapScreen(key: _mapKey)),
+              _tabLayer(2, const ProfileScreen()),
             ],
           ),
+          // Shell-body overlay: above screens, below the bottom bar / FAB.
+          const Positioned.fill(child: _ShellOverlay()),
           // Positioned(
           //   top: 0,
           //   right: 0,
@@ -385,7 +437,7 @@ class _AppShellState extends State<AppShell> {
       floatingActionButtonLocation: const CameraBtnLocation(),
       bottomNavigationBar: BottomBar(
         index: _tabIndex,
-        onSelect: (i) => setState(() => _tabIndex = i),
+        onSelect: (i) => _goTab(i),
       ),
     );
   }
@@ -456,6 +508,39 @@ class YekeApp extends StatelessWidget {
         ],
       ),
       home: const StartupGate(),
+    );
+  }
+}
+
+/// Renders [YekeOverlay.content] as a scrim + centered card inside the shell
+/// body (below the bottom bar). Fades in/out; tap the scrim to dismiss.
+class _ShellOverlay extends StatelessWidget {
+  const _ShellOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Widget?>(
+      valueListenable: YekeOverlay.content,
+      builder: (_, w, __) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: w == null
+            ? const SizedBox.shrink()
+            : Stack(
+                key: const ValueKey('shell-overlay'),
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      onTap: YekeOverlay.dismiss,
+                      child: BackdropFilter(
+                        filter: YeKeFilters.blurSm,
+                        child: Container(color: Colors.black45),
+                      ),
+                    ),
+                  ),
+                  Center(child: w),
+                ],
+              ),
+      ),
     );
   }
 }
