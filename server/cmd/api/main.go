@@ -206,6 +206,12 @@ func main() {
 
 	mux.HandleFunc("POST /grievance/begin", srv.handleGrievanceBegin)
 	mux.HandleFunc("POST /grievance/finish", srv.handleGrievanceFinish)
+	mux.HandleFunc("POST /grievance/photos", srv.handleGrievancePhoto)
+
+	// Personal data (PII) — own-scoped only; see personal_data.go.
+	mux.HandleFunc("GET /me/personal-data", srv.handlePersonalDataGet)
+	mux.HandleFunc("POST /me/personal-data", srv.handlePersonalDataSave)
+	mux.HandleFunc("DELETE /me/personal-data", srv.handlePersonalDataDelete)
 
 	// Image upload stuff
 	mux.HandleFunc("POST /photos", srv.handlePhotoUpload)

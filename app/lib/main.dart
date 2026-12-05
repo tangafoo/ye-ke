@@ -14,7 +14,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'services/identity_service.dart';
+import 'services/yeke_toast.dart';
 import 'widgets/bottom_bar.dart';
+import 'widgets/bottom_toast.dart';
 
 import 'theme/ye_ke.dart';
 
@@ -432,6 +434,26 @@ class YekeApp extends StatelessWidget {
             fontFamily: 'Chelsea',
           ),
         ),
+      ),
+      builder: (context, child) => Stack(
+        children: [
+          Positioned.fill(child: child ?? const SizedBox.shrink()),
+          // One global toast, above every route and the shell bottom bar.
+          ValueListenableBuilder<ToastMsg>(
+            valueListenable: YekeToast.state,
+            builder: (_, m, __) => BottomToast(
+              visible: m.visible,
+              message: m.message,
+              epoch: m.epoch,
+              actionLabel: m.actionLabel,
+              onAction: () {
+                YekeToast.dismiss();
+                m.onAction?.call();
+              },
+              onDismiss: YekeToast.dismiss,
+            ),
+          ),
+        ],
       ),
       home: const StartupGate(),
     );

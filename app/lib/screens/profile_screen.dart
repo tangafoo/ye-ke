@@ -7,7 +7,7 @@ import 'package:byakugan/services/notification_state.dart';
 import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
-import 'package:byakugan/widgets/bottom_toast.dart';
+import 'package:byakugan/services/yeke_toast.dart';
 import 'package:byakugan/widgets/hover_tooltip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -19,7 +19,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/avatar_client.dart';
+import '../api/personal_data_client.dart';
 import '../widgets/anchored_dropdown.dart';
+import '../widgets/personal_data_overlay.dart';
 import '../config.dart';
 import '../services/avatar_state.dart';
 import '../services/location_state.dart';
@@ -61,6 +63,8 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen>
     with TickerProviderStateMixin {
   final _avatar = AvatarClient(baseUrl: apiBaseUrl);
+  final _pdClient = PersonalDataClient(baseUrl: apiBaseUrl);
+  PersonalData? _pd;
   final _picker = ImagePicker();
   final _identity = IdentityService();
 
@@ -216,18 +220,12 @@ class _ProfileScreenState extends State<ProfileScreen>
   bool _notifBusy = false;
   bool _locBusy = false;
 
-  String _toastText = '';
-  bool _toast = false;
-  int _toastEpoch = 0;
-
   void _showToast(String text) {
-    if (!mounted) return;
-
-    setState(() {
-      _toastText = text;
-      _toast = true;
-      _toastEpoch++;
-    });
+    YekeToast.show(
+      text,
+      actionLabel: kIsWeb ? 'Dismiss' : 'Go',
+      onAction: kIsWeb ? null : () => unawaited(openAppSettings()),
+    );
   }
 
   static String _notifLabel(PermissionStatus? s) => switch (s) {
@@ -429,6 +427,25 @@ class _ProfileScreenState extends State<ProfileScreen>
         _identityText = profile.isLinked ? profile.handle : profile.anonName;
       });
       AvatarState.set(_avatarUrl);
+    }
+
+    final pd = await _pdClient.load(token);
+    if (mounted) setState(() => _pd = pd);
+  }
+
+  Future<void> _openPersonalData() async {
+    final pd = _pd;
+    final token = await _identity.token();
+    if (pd == null || token == null || !mounted) return;
+    final changed = await showPersonalDataOverlay(
+      context,
+      initial: pd,
+      onSave: (next) => _pdClient.save(token, next),
+      onRemove: () => _pdClient.remove(token),
+    );
+    if (changed == true && mounted) {
+      final refreshed = await _pdClient.load(token);
+      if (mounted) setState(() => _pd = refreshed);
     }
   }
 
@@ -1098,6 +1115,63 @@ class _ProfileScreenState extends State<ProfileScreen>
                                               ),
                                             ],
                                           ),
+                                          if (_pd != null && _pd!.hasAny) ...[
+                                            const SizedBox(height: 14),
+                                            Wrap(
+                                              alignment:
+                                                  WrapAlignment.spaceBetween,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              spacing: 12,
+                                              runSpacing: 8,
+                                              children: [
+                                                Container(
+                                                  color: YeKe.pancham
+                                                      .withValues(alpha: 0.7),
+                                                  child: const Padding(
+                                                    padding:
+                                                        EdgeInsetsGeometry.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    child: Text(
+                                                      'Personal data',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Faculty',
+                                                        fontSize: 14,
+                                                        color: YeKe.white,
+                                                        letterSpacing: 1.1,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                GestureDetector(
+                                                  onTap: _openPersonalData,
+                                                  child: Container(
+                                                    width: 56,
+                                                    height: 36,
+                                                    decoration: BoxDecoration(
+                                                      gradient:
+                                                          const LinearGradient(
+                                                            begin: Alignment
+                                                                .bottomLeft,
+                                                            end: Alignment
+                                                                .topRight,
+                                                            colors: [
+                                                              Color(0xFF00308F),
+                                                              Color(0xFF1F6FEB),
+                                                            ],
+                                                          ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            4,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
                                           const SizedBox(height: 14),
                                           Wrap(
                                             alignment:
@@ -1607,17 +1681,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
               ),
             ),
-          ),
-          BottomToast(
-            visible: _toast,
-            message: _toastText,
-            epoch: _toastEpoch,
-            actionLabel: kIsWeb ? 'Dismiss' : 'Go',
-            onAction: () {
-              setState(() => _toast = false);
-              if (!kIsWeb) unawaited(openAppSettings());
-            },
-            onDismiss: () => setState(() => _toast = false),
           ),
         ],
       ),
