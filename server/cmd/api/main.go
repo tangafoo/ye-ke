@@ -17,6 +17,7 @@ import (
 	"byakugan/internal/news"
 	"byakugan/internal/osm"
 	"byakugan/internal/scribe"
+	"byakugan/internal/sispaa"
 	"byakugan/internal/store"
 	"byakugan/internal/tiktok"
 	"byakugan/internal/voyage"
@@ -67,16 +68,18 @@ func hitToCitation(h store.Hit, related bool) citation {
 	}
 }
 
-type byakuganServer struct {
-	voyage    *voyage.Client
-	store     *store.Store
-	anthropic *ykanthropic.Client
-	scribe    *scribe.Client
-	tiktok    *tiktok.Client
-	osm       *osm.Client
-	news      *news.Client
-	mapillary *mapillary.Client // nil when MAPILLARY_TOKEN isn't set
-	blob      *blob.Store       // nil when R2 isn't configured: no photos are fetched or hosted
+type yekeServer struct {
+	voyage     *voyage.Client
+	store      *store.Store
+	anthropic  *ykanthropic.Client
+	scribe     *scribe.Client
+	tiktok     *tiktok.Client
+	sispaa     *sispaa.Client
+	sispaaGate *sispaaGate
+	osm        *osm.Client
+	news       *news.Client
+	mapillary  *mapillary.Client // nil when MAPILLARY_TOKEN isn't set
+	blob       *blob.Store       // nil when R2 isn't configured: no photos are fetched or hosted
 
 	enriching atomic.Bool // the background article enricher is running
 }
@@ -156,12 +159,17 @@ func main() {
 	}
 
 	// Dependency injection
-	srv := &byakuganServer{
+	srv := &yekeServer{
 		voyage:    voyage.New(voyageKey),
 		store:     st,
 		anthropic: ykanthropic.New(anthropicKey),
 		scribe:    scribe.New(scribeKey),
 		tiktok:    tiktok.New(apifyToken),
+		sispaa:    sispaa.New(sispaaBase()),
+		sispaaGate: &sispaaGate{
+			live:     map[string]*sispaaEntry{},
+			otp:      map[string]int{},
+			outdated: map[string]bool{}},
 		osm:       osm.New(),
 		news:      news.New(news.MjolnirSettings{}),
 		mapillary: mapillary.New(os.Getenv("MAPILLARY_TOKEN")),
@@ -196,6 +204,9 @@ func main() {
 	mux.HandleFunc("POST /auth/login", srv.handleLogin)
 	mux.HandleFunc("POST /auth/logout", srv.handleLogout)
 
+	mux.HandleFunc("POST /grievance/begin", srv.handleGrievanceBegin)
+	mux.HandleFunc("POST /grievance/finish", srv.handleGrievanceFinish)
+
 	// Image upload stuff
 	mux.HandleFunc("POST /photos", srv.handlePhotoUpload)
 
@@ -204,7 +215,7 @@ func main() {
 }
 
 // Ye Ke API contract types: "citations" "delta" "error" "done"
-func (s *byakuganServer) handleAsk(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleAsk(w http.ResponseWriter, r *http.Request) {
 
 	var req askRequest
 
@@ -389,7 +400,7 @@ func collectRefs(hits []store.Hit, max int) []corpus.RelatedSection {
 // their chunks, capped at refsK rows (const above). Dedupe rules: skip refs pointing at a
 // section already retrieved, and drop fetched rows whose ID is already among
 // the hits (a subsection slice of the same section can be both).
-func (s *byakuganServer) expandRefs(ctx context.Context, hits []store.Hit, lang corpus.Lang) []store.Hit {
+func (s *yekeServer) expandRefs(ctx context.Context, hits []store.Hit, lang corpus.Lang) []store.Hit {
 	presentIDs := make(map[string]bool, len(hits))
 
 	for _, h := range hits {
