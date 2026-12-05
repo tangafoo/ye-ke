@@ -48,7 +48,7 @@ type streetImageItem struct {
 // Table first — stored photos come back in milliseconds. Only a block nobody
 // has previewed yet goes to Mapillary, once; the best photos are copied into
 // our R2 bucket and only those copies are ever served.
-func (s *byakuganServer) handleScanPreview(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleScanPreview(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	lat, errLat := strconv.ParseFloat(q.Get("lat"), 64)
 	lng, errLng := strconv.ParseFloat(q.Get("lng"), 64)
@@ -141,12 +141,12 @@ func uploadCredit(p store.PhotoWithCredit) previewCredit {
 
 // streetPhotosOn: Mapillary photos are only ever served from our own copies,
 // so fetching needs both the token and R2.
-func (s *byakuganServer) streetPhotosOn() bool { return s.mapillary != nil && s.blob != nil }
+func (s *yekeServer) streetPhotosOn() bool { return s.mapillary != nil && s.blob != nil }
 
 // fetchStreetImages asks Mapillary for photos around the point, unless this
 // block was already asked within the cooldown (even if it had none), copies
 // the best ones into R2 and stores those. It reports whether Mapillary was asked.
-func (s *byakuganServer) fetchStreetImages(ctx context.Context, lat, lng float64) bool {
+func (s *yekeServer) fetchStreetImages(ctx context.Context, lat, lng float64) bool {
 	cell := scan.CellAt(lat, lng, previewCellPrec)
 	fresh, err := s.store.SweepFresh(ctx, cell, "mapillary", mapillaryCool)
 	if err != nil {
@@ -184,7 +184,7 @@ func (s *byakuganServer) fetchStreetImages(ctx context.Context, lat, lng float64
 }
 
 // host copies a photo's two sizes into R2 and points the row at our copies.
-func (s *byakuganServer) host(ctx context.Context, row *store.StreetImage) error {
+func (s *yekeServer) host(ctx context.Context, row *store.StreetImage) error {
 	thumb, err := s.copyToBlob(ctx, row.ThumbURL, "street/mapillary/"+row.SourceID+"_256.jpg")
 	if err != nil {
 		return err
@@ -197,7 +197,7 @@ func (s *byakuganServer) host(ctx context.Context, row *store.StreetImage) error
 	return nil
 }
 
-func (s *byakuganServer) copyToBlob(ctx context.Context, from, key string) (string, error) {
+func (s *yekeServer) copyToBlob(ctx context.Context, from, key string) (string, error) {
 	body, err := s.mapillary.Download(ctx, from)
 	if err != nil {
 		return "", err

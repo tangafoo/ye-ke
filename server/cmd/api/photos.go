@@ -30,7 +30,7 @@ type photoReceipt struct {
 	ImageURL string  `json:"image_url"`
 }
 
-func (s *byakuganServer) handlePhotoUpload(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handlePhotoUpload(w http.ResponseWriter, r *http.Request) {
 	me, ok := s.userHasSession(w, r)
 	if !ok {
 		return

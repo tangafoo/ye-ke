@@ -36,7 +36,7 @@ var noOGHosts = []string{"facebook.com", "fb.com", "instagram.com", "x.com", "tw
 //
 // It only runs when a scan's sweep found new articles. Scans never wait on
 // it: photos show up on the next look at that spot.
-func (s *byakuganServer) kickEnrich() {
+func (s *yekeServer) kickEnrich() {
 	if !s.enriching.CompareAndSwap(false, true) {
 		return
 	}
@@ -84,7 +84,7 @@ func (s *byakuganServer) kickEnrich() {
 	}()
 }
 
-func (s *byakuganServer) hostBatch(ctx context.Context, finds []store.Find) int {
+func (s *yekeServer) hostBatch(ctx context.Context, finds []store.Find) int {
 	var (
 		wg     sync.WaitGroup
 		mu     sync.Mutex
@@ -120,7 +120,7 @@ func (s *byakuganServer) hostBatch(ctx context.Context, finds []store.Find) int 
 }
 
 // hostNewsPhoto stores a thumbnail of the article's photo as news/<find id>.jpg.
-func (s *byakuganServer) hostNewsPhoto(ctx context.Context, f store.Find) (string, error) {
+func (s *yekeServer) hostNewsPhoto(ctx context.Context, f store.Find) (string, error) {
 	src, err := s.news.FetchImage(ctx, f.ImageSourceURL)
 	if err != nil {
 		return "", err
@@ -132,7 +132,7 @@ func (s *byakuganServer) hostNewsPhoto(ctx context.Context, f store.Find) (strin
 	return s.blob.Put(ctx, "news/"+f.ID+".jpg", "image/jpeg", thumb)
 }
 
-func (s *byakuganServer) enrichBatch(ctx context.Context, finds []store.Find) int {
+func (s *yekeServer) enrichBatch(ctx context.Context, finds []store.Find) int {
 	var (
 		wg     sync.WaitGroup
 		mu     sync.Mutex
@@ -165,7 +165,7 @@ func (s *byakuganServer) enrichBatch(ctx context.Context, finds []store.Find) in
 	return images
 }
 
-func (s *byakuganServer) enrichOne(ctx context.Context, f store.Find) (articleURL, imageURL string) {
+func (s *yekeServer) enrichOne(ctx context.Context, f store.Find) (articleURL, imageURL string) {
 	articleURL = f.URL
 	resolved, err := s.news.ResolveURL(ctx, f.URL)
 	switch {

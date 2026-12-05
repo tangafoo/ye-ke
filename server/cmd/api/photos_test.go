@@ -58,7 +58,7 @@ func TestPhotoUploadRequiresSession(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := &byakuganServer{}
+			srv := &yekeServer{}
 			req := httptest.NewRequest(http.MethodPost, "/photos", nil)
 			if tc.header != "" {
 				req.Header.Set("Authorization", tc.header)

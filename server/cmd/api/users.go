@@ -48,7 +48,7 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *byakuganServer) handleAnonymousUser(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleAnonymousUser(w http.ResponseWriter, r *http.Request) {
 	token, hash, err := newToken()
 	if err != nil {
 		log.Printf("[users] token generation failed: %v", err)
@@ -68,7 +68,7 @@ func (s *byakuganServer) handleAnonymousUser(w http.ResponseWriter, r *http.Requ
 	json.NewEncoder(w).Encode(authResponse{UserID: id, Token: token, AnonName: name})
 }
 
-func (s *byakuganServer) handleMe(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleMe(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.userHasSession(w, r)
 	if !ok {
 		return
@@ -84,7 +84,7 @@ func (s *byakuganServer) handleMe(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(profile)
 }
 
-func (s *byakuganServer) handleLink(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleLink(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.userHasSession(w, r)
 	if !ok {
 		return
@@ -121,7 +121,7 @@ func (s *byakuganServer) handleLink(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"message": "success", "user_id": userID, "handle": handle})
 }
 
-func (s *byakuganServer) handleLogin(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !loginAttempt.allow(clientIP(r)) {
 		http.Error(w, "too many login requests - hackerbot shutting the gates", http.StatusTooManyRequests)
 		return
@@ -159,7 +159,7 @@ func (s *byakuganServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(authResponse{UserID: id, Token: token, Handle: handle})
 }
 
-func (s *byakuganServer) handleLogout(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleLogout(w http.ResponseWriter, r *http.Request) {
 	token := bearer(r)
 	if token == "" {
 		http.Error(w, "no account to logout - sign in first", http.StatusUnauthorized)
@@ -177,7 +177,7 @@ func (s *byakuganServer) handleLogout(w http.ResponseWriter, r *http.Request) {
 // userID resolves the request's optional bearer token to a user id.
 // Anonymous-first means every failure mode — no header, unknown token, DB
 // hiccup — returns "" and the request proceeds unidentified.
-func (s *byakuganServer) userID(r *http.Request) string {
+func (s *yekeServer) userID(r *http.Request) string {
 	token := bearer(r)
 	if token == "" {
 		return ""

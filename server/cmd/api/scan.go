@@ -65,7 +65,7 @@ type findItem struct {
 // TABLE > SCAN: lanes only scrape when this cell's sweep for that lane has gone
 // stale. Whatever they find goes into finds; the response is always read back
 // out of finds, so a cold scan and a warm scan return the same shape.
-func (s *byakuganServer) handleScan(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleScan(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
 	lat, errLat := strconv.ParseFloat(q.Get("lat"), 64)
@@ -169,7 +169,7 @@ func (s *byakuganServer) handleScan(w http.ResponseWriter, r *http.Request) {
 // Known limit: an incident's counts are recomputed from the members visible to
 // THIS scan, so scanning from a neighbouring point can briefly undercount an
 // incident whose articles sit on both sides.
-func (s *byakuganServer) clusterNews(ctx context.Context, news []store.Find, lanesRan bool) {
+func (s *yekeServer) clusterNews(ctx context.Context, news []store.Find, lanesRan bool) {
 	if !lanesRan {
 		pending := false
 		for _, f := range news {
@@ -202,7 +202,7 @@ func (s *byakuganServer) clusterNews(ctx context.Context, news []store.Find, lan
 }
 
 // incidentItems nests each incident's articles under it, nearest incident first.
-func (s *byakuganServer) incidentItems(ctx context.Context, news []store.Find, lat, lng float64) ([]incidentItem, error) {
+func (s *yekeServer) incidentItems(ctx context.Context, news []store.Find, lat, lng float64) ([]incidentItem, error) {
 	members := map[string][]store.Find{}
 	var ids []string
 	for _, f := range news {
@@ -275,7 +275,7 @@ func earlier(a, b *time.Time) bool {
 // runLanes scrapes whatever is stale for this cell and stores the results.
 // It returns the lanes that actually ran. Lanes feed each other: OSM's nearby
 // names are what the news lane searches for.
-func (s *byakuganServer) runLanes(ctx context.Context, cell string, region scan.Region, lat, lng, radius float64) []string {
+func (s *yekeServer) runLanes(ctx context.Context, cell string, region scan.Region, lat, lng, radius float64) []string {
 	var ran []string
 
 	osmFresh, err := s.store.SweepFresh(ctx, cell, "osm_police", osmCooldown)
@@ -335,7 +335,7 @@ func (s *byakuganServer) runLanes(ctx context.Context, cell string, region scan.
 	return ran
 }
 
-func (s *byakuganServer) recordSweep(ctx context.Context, cell, lane string, hits int) {
+func (s *yekeServer) recordSweep(ctx context.Context, cell, lane string, hits int) {
 	if err := s.store.RecordSweep(ctx, cell, lane, hits, 0); err != nil {
 		log.Printf("%v", err)
 	}

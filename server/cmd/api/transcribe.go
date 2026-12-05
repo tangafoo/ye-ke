@@ -13,7 +13,7 @@ type transcribeResponse struct {
 	LanguageCode string `json:"language_code"`
 }
 
-func (s *byakuganServer) handleTranscribe(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleTranscribe(w http.ResponseWriter, r *http.Request) {
 	// me := s.userID(r)
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxVoiceNoteBytes)

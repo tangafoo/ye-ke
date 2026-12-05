@@ -25,7 +25,7 @@ func TestAvatarUploadRequiresSession(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := &byakuganServer{}
+			srv := &yekeServer{}
 			req := httptest.NewRequest(http.MethodPost, "/me/avatar", nil)
 			if tc.header != "" {
 				req.Header.Set("Authorization", tc.header)
@@ -55,7 +55,7 @@ func TestAvatarDeleteRequiresSession(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := &byakuganServer{}
+			srv := &yekeServer{}
 			req := httptest.NewRequest(http.MethodDelete, "/me/avatar", nil)
 			if tc.header != "" {
 				req.Header.Set("Authorization", tc.header)

@@ -37,7 +37,7 @@ func toPingItem(p store.Ping, me string) pingItem {
 	}
 }
 
-func (s *byakuganServer) handlePingCreate(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handlePingCreate(w http.ResponseWriter, r *http.Request) {
 	me := s.userID(r)
 	if me == "" {
 		// No user - save in local phone DB instead (use syncReq to sync unclaimed pings to a user if user decides to create an account)
@@ -80,7 +80,7 @@ func (s *byakuganServer) handlePingCreate(w http.ResponseWriter, r *http.Request
 	}
 }
 
-func (s *byakuganServer) handlePingList(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handlePingList(w http.ResponseWriter, r *http.Request) {
 	b, err := parseBBox(r.URL.Query().Get("bbox"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

@@ -27,7 +27,7 @@ func avatarObjectKey(userID, key string) string {
 // POST /photos: that path needs lat/lng and writes a street_images row, which
 // would drop the user's face onto the public map. Here the only record is
 // users.avatar_url.
-func (s *byakuganServer) handleAvatarUpload(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleAvatarUpload(w http.ResponseWriter, r *http.Request) {
 	me, ok := s.userHasSession(w, r)
 	if !ok {
 		return
@@ -100,7 +100,7 @@ func (s *byakuganServer) handleAvatarUpload(w http.ResponseWriter, r *http.Reque
 // (immutable, cached, and tiny) — clearing users.avatar_url is what makes the
 // app show its placeholder again. Idempotent: deleting a missing avatar is a
 // success, same as any other DELETE.
-func (s *byakuganServer) handleAvatarDelete(w http.ResponseWriter, r *http.Request) {
+func (s *yekeServer) handleAvatarDelete(w http.ResponseWriter, r *http.Request) {
 	me, ok := s.userHasSession(w, r)
 	if !ok {
 		return

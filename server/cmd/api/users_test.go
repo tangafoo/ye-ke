@@ -46,7 +46,7 @@ func resetLoginAttempts() {
 // a DB, because the limiter and the body decode both sit ahead of the store.
 func TestLoginRejectsBadJSON(t *testing.T) {
 	resetLoginAttempts()
-	srv := &byakuganServer{}
+	srv := &yekeServer{}
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader("{"))
 	rr := httptest.NewRecorder()
@@ -61,7 +61,7 @@ func TestLoginRejectsBadJSON(t *testing.T) {
 // read, so a client cannot use the endpoint as a password oracle past that.
 func TestLoginRateLimitsByIP(t *testing.T) {
 	resetLoginAttempts()
-	srv := &byakuganServer{}
+	srv := &yekeServer{}
 
 	login := func(ip string) int {
 		req := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader("{"))
@@ -91,19 +91,19 @@ func TestAuthRoutesRejectMissingToken(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		handler func(*byakuganServer, http.ResponseWriter, *http.Request)
+		handler func(*yekeServer, http.ResponseWriter, *http.Request)
 		method  string
 		path    string
 		body    string
 	}{
-		{"me", (*byakuganServer).handleMe, http.MethodGet, "/me", ""},
-		{"link", (*byakuganServer).handleLink, http.MethodPost, "/me/link-account", `{"handle":"abc","password":"secret1"}`},
-		{"logout", (*byakuganServer).handleLogout, http.MethodPost, "/auth/logout", ""},
+		{"me", (*yekeServer).handleMe, http.MethodGet, "/me", ""},
+		{"link", (*yekeServer).handleLink, http.MethodPost, "/me/link-account", `{"handle":"abc","password":"secret1"}`},
+		{"logout", (*yekeServer).handleLogout, http.MethodPost, "/auth/logout", ""},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := &byakuganServer{}
+			srv := &yekeServer{}
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 			rr := httptest.NewRecorder()
 

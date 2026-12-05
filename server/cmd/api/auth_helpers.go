@@ -33,7 +33,7 @@ func bearer(r *http.Request) string {
 	return t
 }
 
-func (s *byakuganServer) userHasSession(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (s *yekeServer) userHasSession(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id := s.userID(r)
 	if id == "" {
 		http.Error(w, "no user found - are you sure you're logged on?", http.StatusUnauthorized)
