@@ -18,6 +18,7 @@ class GrievanceSubject {
     required this.subject,
     required this.cpTyp,
     required this.detail,
+    this.imageAsset,
   });
 
   /// Stable key — used for prefs / analytics, never shown.
@@ -35,11 +36,40 @@ class GrievanceSubject {
 
   /// Seed text for the `cpDetail` textarea — a starting nudge, not the answer.
   final String detail;
+  final String? imageAsset;
 
   /// SISPAA `cpTyp` option *value* (a code, not the label): Complaint=15,
   /// Cadangan=22, Penghargaan=23, Pertanyaan=21, Private Sector=2021.
   static const complaint = '15';
+  static const suggestion = '22';
+  static const appreciation = '23';
 }
+
+const List<GrievanceSubject> kAppraisalSubjects = [
+  GrievanceSubject(
+    id: 'appraisal',
+    label: 'Govt. Compliment',
+    subject: 'Super cool stuff',
+    cpTyp: GrievanceSubject.appreciation,
+    detail: 'Firefighter ... is doing a tremendous job',
+    imageAsset: 'assets/images/appraisals.webp',
+  ),
+  GrievanceSubject(
+    id: 'new_bus_route',
+    label: 'New Bus Route',
+    subject: 'New bus route here...',
+    cpTyp: GrievanceSubject.suggestion,
+    detail: 'A bus route here would be very helpful.',
+    imageAsset: 'assets/images/new-bus-routes.webp',
+  ),
+  GrievanceSubject(
+    id: 'speed_bump',
+    label: '+1 Speed Bump',
+    subject: 'New speed bump please',
+    cpTyp: GrievanceSubject.suggestion,
+    detail: 'A speed bump should be installed here.',
+  ),
+];
 
 const List<GrievanceSubject> kGrievanceSubjects = [
   GrievanceSubject(
@@ -48,20 +78,24 @@ const List<GrievanceSubject> kGrievanceSubjects = [
     subject: 'Flooding',
     cpTyp: GrievanceSubject.complaint,
     detail: 'This area is flooded / frequently floods.',
+    imageAsset: 'assets/images/flooding.webp',
   ),
   GrievanceSubject(
-    id: 'illegal_parking',
-    label: 'Illegal Parking',
-    subject: 'Illegal Parking',
+    id: 'river_pollution',
+    label: 'River Pollution',
+    subject: 'River Pollution',
     cpTyp: GrievanceSubject.complaint,
-    detail: 'Vehicles are parked illegally and blocking traffic.',
+    detail: 'River is in trouble.',
+    imageAsset: 'assets/images/river-pollution.webp',
   ),
   GrievanceSubject(
     id: 'fallen_tree',
     label: 'Fallen Tree',
     subject: 'Fallen Tree',
     cpTyp: GrievanceSubject.complaint,
-    detail: 'A fallen tree / broken branch is blocking the road or is dangerous.',
+    detail:
+        'A fallen tree / broken branch is blocking the road or is dangerous.',
+    imageAsset: 'assets/images/fallen-tree.webp',
   ),
   GrievanceSubject(
     id: 'pothole',
@@ -69,41 +103,38 @@ const List<GrievanceSubject> kGrievanceSubjects = [
     subject: 'Pothole',
     cpTyp: GrievanceSubject.complaint,
     detail: 'The road is damaged / has potholes and endangers road users.',
+    imageAsset: 'assets/images/pothole.webp',
   ),
   GrievanceSubject(
-    id: 'uncollected_rubbish',
-    label: 'Uncollected Rubbish',
-    subject: 'Uncollected Rubbish',
+    id: 'open_burning',
+    label: 'Open Burning',
+    subject: 'Open Burning',
     cpTyp: GrievanceSubject.complaint,
-    detail: 'Rubbish is not collected / piling up and not cleared.',
+    detail: 'Someone is making a fire at a really weird place.',
+    imageAsset: 'assets/images/open-burning.webp',
   ),
   GrievanceSubject(
-    id: 'streetlight',
-    label: 'Broken Streetlight',
-    subject: 'Broken Streetlight',
+    id: 'train_service_sucks',
+    label: 'Train Complaint',
+    subject: 'Train Complaint',
     cpTyp: GrievanceSubject.complaint,
-    detail: 'The streetlight is not working and the area is dark / unsafe.',
+    detail: 'The train is running late .. again.',
+    imageAsset: 'assets/images/train-disruptions.webp',
   ),
   GrievanceSubject(
-    id: 'blocked_drain',
-    label: 'Blocked Drain',
-    subject: 'Blocked Drain',
+    id: 'food_poisoning',
+    label: 'Food Poisoning',
+    subject: 'Food Poisoning',
     cpTyp: GrievanceSubject.complaint,
-    detail: 'The drain is blocked, causing water to pool.',
+    detail: 'This restaurant gave me food poisoning.',
+    imageAsset: 'assets/images/climate-corpo.webp',
   ),
   GrievanceSubject(
-    id: 'illegal_dumping',
-    label: 'Illegal Dumping',
-    subject: 'Illegal Dumping',
+    id: 'ehailing_creep',
+    label: 'eHailing Creep',
+    subject: 'eHailing Creep',
     cpTyp: GrievanceSubject.complaint,
-    detail: 'Rubbish is being illegally dumped in this area.',
-  ),
-  GrievanceSubject(
-    id: 'noise',
-    label: 'Noise Nuisance',
-    subject: 'Noise Nuisance',
-    cpTyp: GrievanceSubject.complaint,
-    detail: 'Persistent noise or nuisance in this area.',
+    detail: 'eHailing driver is being a creep.',
   ),
 ];
 

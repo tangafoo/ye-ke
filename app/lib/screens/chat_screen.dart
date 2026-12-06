@@ -182,12 +182,14 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 // Top carousel: grievance card now, Recents later. Full-bleed
                 // horizontally, padding lives inside the pages.
-                Text("hi"),
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: _GrievanceCarousel(
-                    showRecents: false,
-                    onGrievanceSelect: _onSubjectSelected,
+                Padding(
+                  padding: EdgeInsets.only(top: 16),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: _GrievanceCarousel(
+                      showRecents: false,
+                      onGrievanceSelect: _onSubjectSelected,
+                    ),
                   ),
                 ),
                 Align(
@@ -342,70 +344,49 @@ class _GrievanceCarousel extends StatefulWidget {
 }
 
 class _GrievanceCarouselState extends State<_GrievanceCarousel> {
-  final _controller = PageController();
-  int _page = 0;
-
-  int get _pageCount => (widget.showRecents ? 1 : 0) + 1;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _go(int delta) {
-    _controller.animateToPage(
-      (_page + delta).clamp(0, _pageCount - 1),
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
+    final cards = <Widget>[
       if (widget.showRecents) const _RecentsCard(),
-      GrievanceCard(onSelect: widget.onGrievanceSelect),
+      GrievanceCard(
+        title: 'GRIEVANCE',
+        subjects: kGrievanceSubjects,
+        onSelect: widget.onGrievanceSelect,
+        backgroundAsset: 'assets/images/grievance-card.webp',
+      ),
+      GrievanceCard(
+        title: 'APPRAISAL',
+        subjects: kAppraisalSubjects,
+        onSelect: widget.onGrievanceSelect,
+        backgroundAsset: 'assets/images/appraisal-card.webp',
+      ),
     ];
+
     // Arrows track position: leftmost shows only forward, rightmost only back,
     // middles both. With one live page (no Recents) neither shows — nothing to
     // swipe to. PageScrollPhysics gives the snap-back on a big swipe.
-    final showLeft = _page > 0;
-    final showRight = _page < pages.length - 1;
     final gutter = Breakpoints.isDesktop(context)
         ? ContentWidth.gutterDesktop
         : ContentWidth.gutterMobile;
 
     return SizedBox(
-      height: 300,
-      child: Stack(
-        children: [
-          PageView(
-            controller: _controller,
-            physics: const PageScrollPhysics(),
-            onPageChanged: (i) => setState(() => _page = i),
+      width: double.infinity,
+      height: 220,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              for (final p in pages)
+              for (final card in cards)
                 Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: gutter,
-                    vertical: 10,
-                  ),
-                  child: Align(alignment: Alignment.centerLeft, child: p),
+                  padding: const EdgeInsetsDirectional.only(end: 16),
+                  child: card,
                 ),
             ],
           ),
-          if (showLeft)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _arrow(Icons.chevron_left, () => _go(-1)),
-            ),
-          if (showRight)
-            Align(
-              alignment: Alignment.centerRight,
-              child: _arrow(Icons.chevron_right, () => _go(1)),
-            ),
-        ],
+        ),
       ),
     );
   }

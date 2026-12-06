@@ -12,9 +12,18 @@ import '../theme/ye_ke.dart';
 /// scroll; it slides in 100ms after the open transition and hides at the end.
 /// Picking one emits it upward; the screen handles the location + agency gate.
 class GrievanceCard extends StatefulWidget {
-  const GrievanceCard({super.key, required this.onSelect});
+  const GrievanceCard({
+    super.key,
+    required this.onSelect,
+    required this.title,
+    required this.subjects,
+    required this.backgroundAsset,
+  });
 
+  final String title;
+  final List<GrievanceSubject> subjects;
   final ValueChanged<GrievanceSubject> onSelect;
+  final String backgroundAsset;
 
   @override
   State<GrievanceCard> createState() => _GrievanceCardState();
@@ -69,8 +78,22 @@ class _GrievanceCardState extends State<GrievanceCard>
       _close();
       return;
     }
+
+    const margin = 16.0;
+    final screen = MediaQuery.sizeOf(context);
     final box = _anchorKey.currentContext?.findRenderObject() as RenderBox?;
-    final width = (box?.size.width ?? 240) - 24;
+    if (box == null || !box.hasSize) return;
+
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final menuWidth = (box.size.width * 1.4)
+        .clamp(0.0, screen.width - margin * 2)
+        .toDouble();
+
+    final tapX = anchor.left + _tap.dx;
+    var left = tapX - menuWidth / 2;
+    left = left.clamp(margin, screen.width - margin - menuWidth).toDouble();
+    final shift = left - (anchor.center.dx - menuWidth / 2);
+
     _arrow.value = false;
 
     final entry = OverlayEntry(
@@ -88,11 +111,11 @@ class _GrievanceCardState extends State<GrievanceCard>
           ),
           CompositedTransformFollower(
             link: _link,
-            targetAnchor: Alignment.topLeft,
-            followerAnchor: Alignment.topLeft,
-            offset: _tap,
+            targetAnchor: Alignment.topCenter,
+            followerAnchor: Alignment.topCenter,
+            offset: Offset(shift, _tap.dy),
             child: SizedBox(
-              width: width,
+              width: menuWidth,
               // clip none so the arrow can sit BELOW the panel (bottom: -20).
               child: Stack(
                 clipBehavior: Clip.none,
@@ -110,6 +133,7 @@ class _GrievanceCardState extends State<GrievanceCard>
                             color: YeKe.night.withValues(alpha: 0.5),
                             child: _SubjectMenu(
                               openCtl: _ctl,
+                              subjects: widget.subjects,
                               arrow: _arrow,
                               onPick: (s) async {
                                 // Overlay fully out before we navigate / toast.
@@ -132,22 +156,24 @@ class _GrievanceCardState extends State<GrievanceCard>
                       child: FadeTransition(
                         opacity: _ctl,
                         child: Center(
-                        child: ValueListenableBuilder<bool>(
-                          valueListenable: _arrow,
-                          builder: (_, show, __) => AnimatedSlide(
-                            offset: show ? Offset.zero : const Offset(0, -0.6),
-                            duration: const Duration(milliseconds: 180),
-                            curve: Curves.easeOutCubic,
-                            child: AnimatedOpacity(
-                              opacity: show ? 1 : 0,
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: _arrow,
+                            builder: (_, show, __) => AnimatedSlide(
+                              offset: show
+                                  ? Offset.zero
+                                  : const Offset(0, -0.6),
                               duration: const Duration(milliseconds: 180),
-                              child: _arrowChip(),
+                              curve: Curves.easeOutCubic,
+                              child: AnimatedOpacity(
+                                opacity: show ? 1 : 0,
+                                duration: const Duration(milliseconds: 180),
+                                child: _arrowChip(),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                   ),
                 ],
               ),
@@ -182,19 +208,25 @@ class _GrievanceCardState extends State<GrievanceCard>
           child: Container(
             key: _anchorKey,
             // A4 paper, square corners.
-            decoration: const BoxDecoration(color: YeKe.paper),
-            child: const Center(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Grievance',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: YeKe.dusky,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'Faculty',
-                  ),
+            decoration: BoxDecoration(
+              image: widget.backgroundAsset == null
+                  ? null
+                  : DecorationImage(
+                      image: AssetImage(widget.backgroundAsset),
+                      fit: BoxFit.cover,
+                    ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                widget.title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: YeKe.dusky,
+                  letterSpacing: 2,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'Chelsea',
                 ),
               ),
             ),
@@ -213,11 +245,13 @@ class _SubjectMenu extends StatefulWidget {
     required this.onPick,
     required this.openCtl,
     required this.arrow,
+    required this.subjects,
   });
 
   final ValueChanged<GrievanceSubject> onPick;
   final AnimationController openCtl;
   final ValueNotifier<bool> arrow;
+  final List<GrievanceSubject> subjects;
 
   @override
   State<_SubjectMenu> createState() => _SubjectMenuState();
@@ -277,22 +311,37 @@ class _SubjectMenuState extends State<_SubjectMenu> {
         controller: _scroll,
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 6),
-        itemCount: kGrievanceSubjects.length,
+        itemCount: widget.subjects.length,
         separatorBuilder: (_, _) =>
             const Divider(height: 1, color: Color(0x33FFFFFF)),
         itemBuilder: (context, i) {
-          final s = kGrievanceSubjects[i];
+          final s = widget.subjects[i];
           return InkWell(
             onTap: () => widget.onPick(s),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              child: Text(
-                s.label,
-                style: const TextStyle(
-                  color: YeKe.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.label,
+                      style: const TextStyle(
+                        color: YeKe.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (s.imageAsset != null) ...[
+                    const SizedBox(width: 12),
+                    Image.asset(
+                      s.imageAsset!,
+                      width: 20,
+                      height: 20,
+                      fit: BoxFit.cover,
+                    ),
+                  ],
+                ],
               ),
             ),
           );
