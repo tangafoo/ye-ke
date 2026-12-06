@@ -101,55 +101,55 @@ class _BottomToastState extends State<BottomToast> {
                 child: _GlowHalo(
                   visible: widget.visible,
                   child: Container(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 4, 6),
-                  decoration: BoxDecoration(
-                    color: YeKe.bg1,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: YeKe.stroke),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: YeKe.abyss,
-                        blurRadius: 12,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.message,
-                          style: const TextStyle(
-                            fontFamily: 'Faculty',
-                            fontSize: 13,
-                            height: 1.3,
-                            color: YeKe.white,
-                            decoration: TextDecoration.none,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 6),
+                    decoration: BoxDecoration(
+                      color: YeKe.bg1,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: YeKe.stroke),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: YeKe.abyss,
+                          blurRadius: 12,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.message,
+                            style: const TextStyle(
+                              fontFamily: 'Faculty',
+                              fontSize: 13,
+                              height: 1.3,
+                              color: YeKe.white,
+                              decoration: TextDecoration.none,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: widget.onAction,
-                        style: TextButton.styleFrom(
-                          foregroundColor: YeKe.astroboy,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: widget.onAction,
+                          style: TextButton.styleFrom(
+                            foregroundColor: YeKe.astroboy,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            textStyle: const TextStyle(
+                              fontFamily: 'Faculty',
+                              fontSize: 13,
+                              letterSpacing: 0.6,
+                            ),
                           ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(
-                            fontFamily: 'Faculty',
-                            fontSize: 13,
-                            letterSpacing: 0.6,
-                          ),
+                          child: Text(widget.actionLabel),
                         ),
-                        child: Text(widget.actionLabel),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
                 ),
               ),
             ),
@@ -265,9 +265,12 @@ class _GlowHaloState extends State<_GlowHalo>
                               borderRadius: BorderRadius.circular(12),
                               gradient: SweepGradient(
                                 colors: const [
+                                  YeKe.oddish,
+                                  YeKe.astroboy,
+                                  YeKe.mussandea,
                                   YeKe.rotom,
                                   YeKe.stand,
-                                  YeKe.rotom,
+                                  YeKe.stand,
                                 ],
                                 transform: GradientRotation(
                                   _spin.value * 2 * math.pi,
@@ -285,9 +288,7 @@ class _GlowHaloState extends State<_GlowHalo>
                       opacity: _shards ? 1 : 0,
                       duration: const Duration(milliseconds: 400),
                       curve: Curves.easeOut,
-                      child: CustomPaint(
-                        painter: _PrismPainter(_spin.value),
-                      ),
+                      child: CustomPaint(painter: _PrismPainter(_spin.value)),
                     ),
                   ),
                 ],
@@ -338,10 +339,9 @@ class _PrismPainter extends CustomPainter {
       final phase = rnd.nextDouble() * 2 * math.pi;
 
       // Smooth 0..1 gate; scale + opacity animate together (no wrap / pop).
-      final gate = math.pow(
-        (math.sin(t * 2 * math.pi * 2 + phase) + 1) / 2,
-        2,
-      ).toDouble();
+      final gate = math
+          .pow((math.sin(t * 2 * math.pi * 2 + phase) + 1) / 2, 2)
+          .toDouble();
       if (gate <= 0.001) continue;
 
       // Fixed perimeter slot; the shard grows/shrinks in place (transform-like).
@@ -374,14 +374,14 @@ class _PrismPainter extends CustomPainter {
     for (var k = 0; k < nw; k++) {
       final phase = rndW.nextDouble() * 2 * math.pi;
       final lenMul = 1.0 + rndW.nextDouble() * 0.3;
-      final gate = math.pow(
-        (math.sin(t * 2 * math.pi * 3 + phase) + 1) / 2,
-        2,
-      ).toDouble();
+      final gate = math
+          .pow((math.sin(t * 2 * math.pi * 3 + phase) + 1) / 2, 2)
+          .toDouble();
       if (gate <= 0.001) continue;
       final u = (k + 0.5) / nw;
       final (p, normal) = _edge(rect, u);
-      final a = math.atan2(normal.dy, normal.dx) + (rndW.nextDouble() - 0.5) * 0.3;
+      final a =
+          math.atan2(normal.dy, normal.dx) + (rndW.nextDouble() - 0.5) * 0.3;
       final dir = Offset(math.cos(a), math.sin(a));
       final perp = Offset(-dir.dy, dir.dx);
       final L = len * 0.7 * lenMul * gate;
@@ -414,7 +414,7 @@ class _PrismPainter extends CustomPainter {
         p + perp * 1.4,
         tip + perp * 1.4,
         Paint()
-          ..color = YeKe.rotom.withValues(alpha: 0.35 * gate)
+          ..color = YeKe.door.withValues(alpha: 0.35 * gate)
           ..strokeWidth = 1
           ..blendMode = BlendMode.plus,
       );
@@ -435,10 +435,9 @@ class _PrismPainter extends CustomPainter {
       // Keep sparkles in the upper ~70% so none sit low under the card.
       final fy = rnd2.nextDouble() * 0.7;
       final phase = rnd2.nextDouble() * 2 * math.pi;
-      final flick = math.pow(
-        (math.sin(t * 2 * math.pi * 4 + phase) + 1) / 2,
-        6,
-      ).toDouble();
+      final flick = math
+          .pow((math.sin(t * 2 * math.pi * 4 + phase) + 1) / 2, 6)
+          .toDouble();
       if (flick < 0.05) continue;
       final p = Offset(fx * size.width, fy * size.height);
       canvas.drawCircle(

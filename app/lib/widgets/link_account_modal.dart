@@ -20,64 +20,61 @@ Future<void> showLinkAccountModal(
     return Future.value();
   }
   return showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Close',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 250),
-      transitionBuilder: (_, a, _, child) => FadeTransition(
-        opacity: a,
-        child: ScaleTransition(
-          scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
-          child: child,
-        ),
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 250),
+    transitionBuilder: (_, a, _, child) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(
+        scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+        child: child,
       ),
-      pageBuilder: (_, _, _) {
-        // Keep the shell bottom bar sharp: blur only the area above it; the
-        // bar region gets the tint but no BackdropFilter.
-        final barH =
-            kBottomBarHeight + MediaQuery.viewPaddingOf(context).bottom;
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () => Navigator.of(context).pop(),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: barH,
-                      // ClipRect confines the filter: with no clip ancestor
-                      // BackdropFilter blurs the FULL screen (incl. the bar).
-                      child: ClipRect(
-                        child: BackdropFilter(
-                          filter: YeKeFilters.blurSm,
-                          child: Container(color: Colors.black45),
-                        ),
+    ),
+    pageBuilder: (_, _, _) {
+      // Keep the shell bottom bar sharp: blur only the area above it; the
+      // bar region gets the tint but no BackdropFilter.
+      final barH = kBottomBarHeight + MediaQuery.viewPaddingOf(context).bottom;
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: barH,
+                    // ClipRect confines the filter: with no clip ancestor
+                    // BackdropFilter blurs the FULL screen (incl. the bar).
+                    child: ClipRect(
+                      child: BackdropFilter(
+                        filter: YeKeFilters.blurSm,
+                        child: Container(color: Colors.black45),
                       ),
                     ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: barH,
-                      child: Container(color: Colors.black45),
-                    ),
-                  ],
-                ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: barH,
+                    child: Container(color: Colors.black45),
+                  ),
+                ],
               ),
             ),
-            Center(
-              child: LinkAccountCard(
-                onClose: () => Navigator.of(context).pop(),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+          ),
+          Center(
+            child: LinkAccountCard(onClose: () => Navigator.of(context).pop()),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class LinkAccountCard extends StatefulWidget {
@@ -128,7 +125,7 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
           children: [
             // Material ancestor: TextField needs it (ink + DefaultTextStyle).
             Material(
-              color: YeKe.white,
+              color: YeKe.cream,
               borderRadius: BorderRadius.circular(12),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -137,24 +134,23 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 56),
-                    _label('Handle'),
+                    _label('HANDLE'),
                     _field(
                       _handle,
-                      hint: 'e.g. ribena_99',
+                      hint: '@someone',
                       onChanged: _onHandleChanged,
                       suffix: _handleSuffix(),
                     ),
-                    const SizedBox(height: 12),
-                    _label('New password'),
-                    _field(_pass, hint: '6+ characters', obscure: true),
                     const SizedBox(height: 16),
+                    _label('NEW PASSWORD'),
+                    _field(_pass, hint: '6+ characters', obscure: true),
+                    const SizedBox(height: 18),
                     _makeButton(),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 20),
                     const Text(
-                      'No password reset. Forget it and the account + its data '
-                      'are gone.',
+                      "No password recovery built (yet). Please don't forget it!",
                       style: TextStyle(
-                        color: YeKe.leather,
+                        color: YeKe.dusky,
                         fontSize: 11,
                         decoration: TextDecoration.none,
                       ),
@@ -163,12 +159,41 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
                 ),
               ),
             ),
-            const Positioned(
-              top: 0,
-              right: 0,
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: YeKeBrain(width: 56),
+            Positioned(
+              top: 16,
+              right: 16,
+              left: 16,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'YEKE',
+                    style: TextStyle(
+                      fontSize: 10,
+                      letterSpacing: 2,
+                      fontFamily: 'Faculty',
+                      color: YeKe.night,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Stack(
+                      alignment: Alignment.topRight,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: YeKe.stand.withValues(alpha: 0.80),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox(width: 30, height: 30),
+                        ),
+                        const YeKeBrain(width: 56),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -183,8 +208,8 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
       t,
       style: const TextStyle(
         color: YeKe.night,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
+        fontSize: 10,
+        letterSpacing: 1.8,
         decoration: TextDecoration.none,
       ),
     ),
@@ -201,7 +226,7 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
     decoration: BoxDecoration(
       color: YeKe.white,
       borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: YeKe.stroke),
+      border: Border.all(color: YeKe.astroboy),
     ),
     child: TextField(
       controller: c,
@@ -212,11 +237,15 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
         border: InputBorder.none,
         isDense: true,
         hintText: hint,
-        hintStyle: const TextStyle(color: YeKe.leather, fontSize: 14),
+        hintStyle: const TextStyle(
+          color: YeKe.cement,
+          letterSpacing: 1.5,
+          fontSize: 12,
+        ),
         suffixIcon: suffix,
         suffixIconConstraints: const BoxConstraints(
-          minWidth: 28,
-          minHeight: 28,
+          minWidth: 10,
+          minHeight: 10,
         ),
       ),
     ),
@@ -225,24 +254,53 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
   /// Right-side postfix: spinner while the debounced probe runs, then a
   /// check (free) or cross (taken).
   Widget? _handleSuffix() {
+    final Widget child;
+
     if (_checking) {
-      return const SizedBox(
-        width: 16,
-        height: 16,
-        child: CircularProgressIndicator(strokeWidth: 2, color: YeKe.leather),
+      child = SizedBox(
+        width: 10,
+        height: 10,
+        child: CircularProgressIndicator(
+          constraints: BoxConstraints.tightFor(width: 10, height: 10),
+          padding: EdgeInsets.zero,
+          strokeWidth: 1.5,
+          color: YeKe.oddish,
+        ),
       );
+    } else if (_handleOk == true) {
+      child = const Icon(
+        key: ValueKey('available'),
+        Icons.check_outlined,
+        size: 16,
+        color: YeKe.oddish,
+      );
+    } else if (_handleOk == false) {
+      child = const Icon(
+        key: ValueKey('taken'),
+        Icons.cancel,
+        size: 16,
+        color: YeKe.rotom,
+      );
+    } else {
+      child = const SizedBox.shrink(key: ValueKey('empty'));
     }
-    if (_handleOk == null) return null;
-    return Icon(
-      _handleOk! ? Icons.check_circle : Icons.cancel,
-      size: 18,
-      color: _handleOk! ? YeKe.sceptile : YeKe.rotom,
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      switchInCurve: Curves.easeIn,
+      switchOutCurve: Curves.easeOut,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(scale: animation, child: child),
+      ),
+      child: child,
     );
   }
 
   void _onHandleChanged(String v) {
     _debounce?.cancel();
     final h = v.trim().toLowerCase();
+    final id = ++_reqId;
     if (!RegExp(r'^[a-z0-9._-]{3,20}$').hasMatch(h)) {
       setState(() {
         _checking = false;
@@ -254,10 +312,11 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
       _checking = true;
       _handleOk = null;
     });
-    final id = ++_reqId;
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       final ok = await IdentityService().handleAvailable(h);
-      if (!mounted || id != _reqId) return; // drop out-of-order responses
+      if (!mounted || id != _reqId || _handle.text.trim().toLowerCase() != h) {
+        return; // Ignore results for a previous handle.
+      }
       setState(() {
         _checking = false;
         _handleOk = ok;
@@ -270,8 +329,15 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
     child: Container(
       height: 48,
       decoration: BoxDecoration(
-        color: YeKe.rotom,
+        color: YeKe.astroboy,
         borderRadius: BorderRadius.circular(8),
+        boxShadow: [
+          BoxShadow(
+            blurRadius: 6,
+            offset: Offset(0, 5),
+            blurStyle: BlurStyle.inner,
+          ),
+        ],
       ),
       alignment: Alignment.center,
       child: AnimatedSwitcher(
@@ -301,10 +367,11 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
                 'Make account',
                 key: ValueKey('idle'),
                 style: TextStyle(
-                  color: YeKe.white,
-                  fontSize: 16,
+                  color: YeKe.abyss,
+                  fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  fontFamily: 'Faculty',
+                  fontFamily: 'Chelsea',
+                  letterSpacing: 1,
                   decoration: TextDecoration.none,
                 ),
               ),
