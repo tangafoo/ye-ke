@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/grievance_client.dart';
 import '../api/personal_data_client.dart';
 import '../config.dart';
+import '../models/agency.dart';
 import '../models/grievance.dart';
 import '../services/yeke_toast.dart';
 import '../services/geo.dart';
@@ -16,6 +17,7 @@ import '../theme/sway.dart';
 import '../theme/ye_ke.dart';
 import '../widgets/anchored_dropdown.dart';
 import '../widgets/link_account_modal.dart';
+import '../widgets/live_pulse_dot.dart';
 
 /// The grievance form: details + photos + personal block, then Send. Send opens
 /// the brain overlay, fires the SISPAA OTP, and swaps to the ticket screen once
@@ -27,19 +29,13 @@ class GrievanceReportScreen extends StatefulWidget {
     required this.subject,
     required this.location,
     required this.latLng,
-    required this.municipal,
-    required this.targetId,
-    required this.targetOri,
-    required this.cascade,
+    required this.agencies,
   });
 
   final GrievanceSubject subject;
   final String location;
   final String latLng;
-  final String municipal;
-  final String targetId;
-  final String targetOri;
-  final Map<String, String> cascade;
+  final List<GrievanceAgency> agencies;
 
   @override
   State<GrievanceReportScreen> createState() => _GrievanceReportScreenState();
@@ -58,6 +54,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
   bool _inMalaysia = true;
   String _locationLabel = '';
 
+  final _subject = TextEditingController();
   final _detail = TextEditingController();
   final _name = TextEditingController();
   final _docNo = TextEditingController();
@@ -67,6 +64,9 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
   final List<Uint8List> _images = [];
   String _docTyp = 'NRIC';
   bool _savePersonal = false;
+  int _selectedAgency = 0;
+
+  GrievanceAgency get _agency => widget.agencies[_selectedAgency];
 
   _Stage _stage = _Stage.idle;
   bool _verifying = false;
@@ -79,6 +79,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
   @override
   void initState() {
     super.initState();
+    _subject.text = widget.subject.subject;
     _detail.text = widget.subject.detail;
     _resolveLocation();
     _prefillPersonal();
@@ -122,7 +123,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
 
   @override
   void dispose() {
-    for (final c in [_detail, _name, _docNo, _phone, _email]) {
+    for (final c in [_subject, _detail, _name, _docNo, _phone, _email]) {
       c.dispose();
     }
     super.dispose();
@@ -199,8 +200,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
       YekeToast.show(
         'Link your account to submit a grievance',
         actionLabel: 'Link',
-        onAction: () =>
-            showLinkAccountModal(context, behindBottomBar: true),
+        onAction: () => showLinkAccountModal(context, behindBottomBar: true),
       );
       return;
     }
@@ -212,13 +212,14 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
 
     final draft = GrievanceDraft(
       subject: widget.subject,
+      subjectText: _subject.text.trim(),
       detail: _detail.text.trim(),
       location: widget.location,
       latLng: widget.latLng,
-      municipal: widget.municipal,
-      targetId: widget.targetId,
-      targetOri: widget.targetOri,
-      cascade: widget.cascade,
+      municipal: _agency.municipal,
+      targetId: _agency.targetId,
+      targetOri: _agency.targetOri,
+      cascade: _agency.cascade,
       personal: PersonalDetails(
         name: _name.text.trim(),
         docTyp: _docTyp,
@@ -266,16 +267,14 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
       return;
     }
 
-    final res = await _client.finish(
-      token,
-      sessionId: _sessionId!,
-      code: code,
-    );
+    final res = await _client.finish(token, sessionId: _sessionId!, code: code);
     if (!mounted) return;
     if (!res.ok || res.ticketId == null || res.ticketId!.isEmpty) {
       setState(() => _verifying = false);
       _toast(
-        res.message.isEmpty ? 'Wrong OTP / session expired. Try again.' : res.message,
+        res.message.isEmpty
+            ? 'Wrong OTP / session expired. Try again.'
+            : res.message,
       );
       return;
     }
@@ -333,7 +332,12 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
                     onDismiss: _dismiss,
                   )
                 : _ReportForm(
-                    subject: widget.subject,
+                    subject: _subject,
+                    imageAsset: widget.subject.imageAsset,
+                    municipal: _agency.municipal,
+                    agencies: widget.agencies,
+                    selectedAgency: _selectedAgency,
+                    onSelectAgency: (i) => setState(() => _selectedAgency = i),
                     detail: _detail,
                     name: _name,
                     docNo: _docNo,
@@ -363,7 +367,6 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
                 onVerify: _verify,
               ),
             ),
-
         ],
       ),
     );
@@ -388,6 +391,11 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
 class _ReportForm extends StatelessWidget {
   const _ReportForm({
     required this.subject,
+    this.imageAsset,
+    required this.municipal,
+    required this.agencies,
+    required this.selectedAgency,
+    required this.onSelectAgency,
     required this.detail,
     required this.name,
     required this.docNo,
@@ -405,7 +413,12 @@ class _ReportForm extends StatelessWidget {
     required this.locationLabel,
   });
 
-  final GrievanceSubject subject;
+  final TextEditingController subject;
+  final String? imageAsset;
+  final String municipal;
+  final List<GrievanceAgency> agencies;
+  final int selectedAgency;
+  final ValueChanged<int> onSelectAgency;
   final TextEditingController detail;
   final TextEditingController name;
   final TextEditingController docNo;
@@ -444,7 +457,7 @@ class _ReportForm extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    'Grievance Report',
+                    'G Report',
                     style: TextStyle(
                       color: YeKe.white,
                       fontSize: 22,
@@ -452,37 +465,94 @@ class _ReportForm extends StatelessWidget {
                       fontFamily: 'Faculty',
                     ),
                   ),
+                  // The tapped option's art sits at the header's right edge —
+                  // same thumbnail the grievance card carousel shows.
+                  const Spacer(),
+                  if (imageAsset != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(imageAsset!, height: 64),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                inMalaysia
-                    ? "You're in Malaysia"
-                    : "You're outside of Malaysia",
-                style: TextStyle(
-                  color: inMalaysia ? YeKe.oddish : YeKe.door,
-                  fontSize: 10,
+              // Overseas only: say where the report gets clamped to. In
+              // Malaysia the reporting-to agency already carries the place.
+              if (!inMalaysia) ...[
+                Text(
+                  "You're outside of Malaysia",
+                  style: const TextStyle(color: YeKe.door, fontSize: 10),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                locationLabel,
-                style: const TextStyle(color: YeKe.white, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                subject.subject,
-                style: const TextStyle(color: YeKe.stand, fontSize: 14),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 2),
+                Text(
+                  locationLabel,
+                  style: const TextStyle(color: YeKe.white, fontSize: 13),
+                ),
 
-              _label('Details'),
+                const SizedBox(height: 4),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4, right: 10),
+                    child: LivePulseDot(color: YeKe.stand),
+                  ),
+                  Flexible(
+                    child: Column(
+                      // Without this the Column centers its cross axis, so the
+                      // shorter "Reporting to:" drifts off the left edge.
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Reporting to:",
+                          style: const TextStyle(
+                            color: YeKe.stand,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          municipal,
+                          style: const TextStyle(
+                            color: YeKe.astroboy,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Divider(color: YeKe.white.withValues(alpha: 0.7), thickness: 0.5),
+              const SizedBox(height: 12),
+
+              _label('SUBJECT'),
+              const SizedBox(height: 6),
+              _field(controller: subject, hint: 'Subject', maxLength: 500),
+              const SizedBox(height: 20),
+
+              _label('PHOTOS (max. 5)'),
+              const SizedBox(height: 6),
+              _ImageGrid(
+                images: images,
+                onAdd: onAddImage,
+                onRemove: onRemoveImage,
+              ),
+              const SizedBox(height: 20),
+
+              _label('DETAILS'),
+              const SizedBox(height: 6),
               _box(
                 child: TextField(
                   controller: detail,
                   minLines: 4,
                   maxLines: 8,
-                  style: const TextStyle(color: YeKe.night, fontSize: 15),
+                  style: const TextStyle(
+                    color: YeKe.night,
+                    fontSize: 15,
+                    fontFamily: 'Faculty',
+                  ),
                   decoration: const InputDecoration(
                     border: InputBorder.none,
                     isDense: true,
@@ -491,20 +561,12 @@ class _ReportForm extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
-
-              _label('Photos (max 5)'),
-              _ImageGrid(
-                images: images,
-                onAdd: onAddImage,
-                onRemove: onRemoveImage,
-              ),
               const SizedBox(height: 24),
 
               const Divider(color: YeKe.stroke, thickness: 1),
               const SizedBox(height: 20),
 
-              _label('Personal details'),
+              _label('PERSONAL DETAILS'),
               const SizedBox(height: 8),
               // Max 4 columns: name (4) | id-type (1) + id-no (3) | phone (2) + email (2).
               Row(
@@ -520,19 +582,22 @@ class _ReportForm extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
+              // w-fit + expand: the selector hugs its label, the ID field takes
+              // the rest. A 1:3 flex split left "Passport" wrapping.
               Row(
                 children: [
-                  Expanded(
-                    flex: 1,
-                    child: _DocTypeField(value: docTyp, onChanged: onDocTyp),
-                  ),
+                  _DocTypeField(value: docTyp, onChanged: onDocTyp),
                   const SizedBox(width: 10),
                   Expanded(
-                    flex: 3,
                     child: _field(
                       controller: docNo,
-                      hint: 'ID number',
-                      keyboardType: TextInputType.number,
+                      hint: docTyp == 'PASS' ? 'Passport No.' : 'IC No.',
+                      // Passport numbers are alphanumeric — numeric keypad
+                      // would block letters on some platforms.
+                      keyboardType: docTyp == 'PASS'
+                          ? TextInputType.text
+                          : TextInputType.number,
+                      height: 44,
                     ),
                   ),
                 ],
@@ -576,6 +641,37 @@ class _ReportForm extends StatelessWidget {
                   ),
                 ],
               ),
+              if (agencies.length > 1) ...[
+                const SizedBox(height: 16),
+                _label('Reporting to'),
+                const SizedBox(height: 6),
+                for (var i = 0; i < agencies.length; i++)
+                  InkWell(
+                    onTap: () => onSelectAgency(i),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          value: i == selectedAgency,
+                          onChanged: (_) => onSelectAgency(i),
+                          activeColor: YeKe.rotom,
+                          checkColor: YeKe.white,
+                        ),
+                        Expanded(
+                          child: Text(
+                            agencies[i].label,
+                            style: TextStyle(
+                              color: i == selectedAgency
+                                  ? YeKe.white
+                                  : YeKe.sub,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
               const SizedBox(height: 24),
 
               GestureDetector(
@@ -616,13 +712,14 @@ class _ReportForm extends StatelessWidget {
     t,
     style: const TextStyle(
       color: YeKe.white,
-      fontSize: 13,
+      fontSize: 11,
+      letterSpacing: 1.5,
       fontWeight: FontWeight.w700,
     ),
   );
 
   Widget _box({required Widget child}) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: YeKe.white,
       borderRadius: BorderRadius.circular(8),
@@ -634,21 +731,47 @@ class _ReportForm extends StatelessWidget {
     required TextEditingController controller,
     required String hint,
     TextInputType? keyboardType,
+    int? maxLength,
+    double? height,
   }) => Container(
+    height: height,
+    alignment: height != null ? AlignmentDirectional.centerStart : null,
     padding: const EdgeInsets.symmetric(horizontal: 12),
     decoration: BoxDecoration(
-      color: YeKe.white,
-      borderRadius: BorderRadius.circular(8),
+      color: YeKe.cream,
+      borderRadius: BorderRadius.circular(7),
     ),
     child: TextField(
       controller: controller,
       keyboardType: keyboardType,
-      style: const TextStyle(color: YeKe.night, fontSize: 15),
+      inputFormatters: [
+        if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+      ],
+      style: const TextStyle(
+        color: YeKe.night,
+        fontSize: 15,
+        fontFamily: 'Faculty',
+      ),
+      textAlign: TextAlign.start,
       decoration: InputDecoration(
         border: InputBorder.none,
         isDense: true,
-        hintText: hint,
-        hintStyle: const TextStyle(color: YeKe.leather, fontSize: 14),
+        // Widget hint so a swap (IC No. ↔ Passport No.) cross-fades in place
+        // instead of snapping; the TextField and its focus are untouched.
+        hint: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          // AnimatedSwitcher centers its children by default — pin to start.
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [...previousChildren, ?currentChild],
+          ),
+          child: Text(
+            hint,
+            key: ValueKey(hint),
+            textAlign: TextAlign.start,
+            style: const TextStyle(color: YeKe.leather, fontSize: 14),
+          ),
+        ),
       ),
     ),
   );
@@ -676,10 +799,10 @@ class _DocTypeFieldState extends State<_DocTypeField> {
       width: 150,
       content: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          _opt('NRIC', 'MyKad'),
-          _opt('PASS', 'Passport'),
-        ],
+        // Stretch so every option spans the menu and its label starts flush
+        // left — the default center alignment indented "MyKad".
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_opt('NRIC', 'MyKad'), _opt('PASS', 'Passport')],
       ),
     );
     if (v != null) widget.onChanged(v);
@@ -696,6 +819,12 @@ class _DocTypeFieldState extends State<_DocTypeField> {
     ),
   );
 
+  static const _labelStyle = TextStyle(
+    color: YeKe.night,
+    fontSize: 12,
+    fontFamily: 'Faculty',
+  );
+
   @override
   Widget build(BuildContext context) {
     return CompositedTransformTarget(
@@ -704,19 +833,32 @@ class _DocTypeFieldState extends State<_DocTypeField> {
         key: _key,
         onTap: _open,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          height: 44,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: YeKe.white,
             borderRadius: BorderRadius.circular(8),
           ),
+          // w-fit: hugs the label so it never wraps. The invisible longest
+          // label locks the width — MyKad ↔ Passport doesn't nudge the field.
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Text(
-                  widget.value == 'NRIC' ? 'MyKad' : 'Passport',
-                  style: const TextStyle(color: YeKe.night, fontSize: 14),
-                ),
+              Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  const Opacity(
+                    opacity: 0,
+                    child: Text('Passport', style: _labelStyle),
+                  ),
+                  Text(
+                    widget.value == 'NRIC' ? 'MyKad' : 'Passport',
+                    style: _labelStyle,
+                  ),
+                ],
               ),
+              const SizedBox(width: 2),
               const Icon(Icons.arrow_drop_down, color: YeKe.leather),
             ],
           ),

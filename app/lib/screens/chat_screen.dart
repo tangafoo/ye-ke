@@ -20,6 +20,7 @@ import '../theme/breakpoints.dart';
 import '../theme/sway.dart';
 import '../widgets/grievance_card.dart';
 import '../widgets/link_account_modal.dart';
+import '../widgets/live_pulse_dot.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.onOpenProfile});
@@ -41,7 +42,7 @@ class _ChatScreenState extends State<ChatScreen> {
     AccountLinkState.refresh();
     LocationState.permission.addListener(_onLocationChanged);
     LocationState.deviceLocationOn.addListener(_onLocationChanged);
-    _loadRulingBody();
+    _loadRulingBody(fromInit: true);
   }
 
   @override
@@ -68,13 +69,23 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _loadRulingBody() async {
+  Future<void> _loadRulingBody({bool fromInit = false}) async {
     if (_loadingBody) return;
-    _loadingBody = true;
+    if (fromInit) {
+      _loadingBody = true;
+    } else {
+      setState(() => _loadingBody = true);
+    }
 
     try {
       await LocationState.refresh();
       if (!LocationState.granted || !LocationState.deviceLocationOn.value) {
+        if (mounted) {
+          setState(() {
+            _inMalaysia = false;
+            _rulingBody = null;
+          });
+        }
         return;
       }
 
@@ -92,7 +103,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
 
       final agency = await AgencyResolver.infer(pos.latitude, pos.longitude);
-      if (mounted && agency != null) {
+      if (mounted) {
         setState(() {
           _inMalaysia = true;
           _rulingBody = agency;
@@ -100,7 +111,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     } catch (_) {
     } finally {
-      _loadingBody = false;
+      if (mounted) setState(() => _loadingBody = false);
     }
   }
 
@@ -156,16 +167,20 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
-    // Gate 3: resolve the responsible agency. Infer when we can; otherwise ask.
+    // Gate 3: resolve the option's ordered agencies (PBT + umbrella bodies).
+    // Only fall back to the manual picker if nothing resolved at all.
     await AgencyResolver.load();
     if (!mounted) return;
-    GrievanceAgency? agency = await AgencyResolver.infer(
+    var agencies = await AgencyResolver.resolveForSubject(
+      subject,
       fix.latitude,
       fix.longitude,
     );
-    agency ??= await _pickAgency();
-    final chosen = agency;
-    if (chosen == null) return;
+    if (agencies.isEmpty) {
+      final picked = await _pickAgency();
+      if (picked == null) return;
+      agencies = [picked];
+    }
 
     if (!mounted) return;
     Navigator.of(context).push(
@@ -177,10 +192,7 @@ class _ChatScreenState extends State<ChatScreen> {
           location:
               '${fix.latitude.toStringAsFixed(5)}, ${fix.longitude.toStringAsFixed(5)}',
           latLng: '${fix.latitude},${fix.longitude}',
-          municipal: chosen.municipal,
-          targetId: chosen.targetId,
-          targetOri: chosen.targetOri,
-          cascade: chosen.cascade,
+          agencies: agencies,
         ),
       ),
     );
@@ -295,21 +307,20 @@ class _ChatScreenState extends State<ChatScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          if (hasHandle)
-                                            Text(
-                                              "@$handle",
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: YeKe.white.withValues(
-                                                  alpha: 0.7,
-                                                ),
-                                                fontFamily: 'Chelsea',
-                                                fontSize: 16,
-                                                letterSpacing: 0.7,
-                                                fontWeight: FontWeight.bold,
+                                          Text(
+                                            "@$handle",
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: YeKe.white.withValues(
+                                                alpha: 0.7,
                                               ),
+                                              fontFamily: 'Chelsea',
+                                              fontSize: 16,
+                                              letterSpacing: 0.7,
+                                              fontWeight: FontWeight.bold,
                                             ),
+                                          ),
                                         ],
                                       ),
                                     );
@@ -336,29 +347,68 @@ class _ChatScreenState extends State<ChatScreen> {
                             ],
                           ),
 
-                          if (_rulingBody != null) ...[
+                          if (_rulingBody != null || _loadingBody) ...[
                             const SizedBox(height: 4),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 0, right: 7),
-                                  child: _LivePulseDot(),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    _rulingBody!.label,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: YeKe.white,
-                                      fontFamily: 'Chelsea',
-                                      fontSize: 14,
-                                      height: 1.2,
+                            SizedBox(
+                              height: 24,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  if (_rulingBody != null) ...[
+                                    const Padding(
+                                      padding: EdgeInsets.only(right: 7),
+                                      child: LivePulseDot(),
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        _rulingBody!.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: YeKe.white,
+                                          fontFamily: 'Chelsea',
+                                          fontSize: 14,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: Center(
+                                      child: _loadingBody
+                                          ? const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: YeKe.white,
+                                              ),
+                                            )
+                                          : IconButton(
+                                              onPressed: _loadRulingBody,
+                                              style: IconButton.styleFrom(
+                                                padding: EdgeInsets.zero,
+                                                minimumSize: const Size(24, 24),
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              tooltip: 'Refresh location',
+                                              icon: Icon(
+                                                Icons.refresh,
+                                                size: 16,
+                                                color: YeKe.white.withValues(
+                                                  alpha: 0.7,
+                                                ),
+                                              ),
+                                            ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
 
@@ -472,77 +522,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LivePulseDot extends StatefulWidget {
-  const _LivePulseDot({
-    this.size = 8,
-    this.color = YeKe.oddish, // or YeKe.oddish
-  });
-
-  final double size;
-  final Color color;
-
-  @override
-  State<_LivePulseDot> createState() => _LivePulseDotState();
-}
-
-class _LivePulseDotState extends State<_LivePulseDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 5),
-  )..repeat();
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.size;
-    return SizedBox(
-      width: s,
-      height: s,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          AnimatedBuilder(
-            animation: controller,
-            builder: (_, __) {
-              // 1s ping, 4s rest — same Interval pattern as _RangePulseLayer.
-              final t = const Interval(
-                0,
-                1000 / 5000,
-                curve: Curves.easeOut,
-              ).transform(controller.value);
-              if (t == 0 || t == 1) return const SizedBox.shrink();
-              return Transform.scale(
-                scale: 1 + t * 1.8,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: widget.color.withValues(alpha: 0.75 * (1 - t)),
-                  ),
-                  child: SizedBox(width: s, height: s),
-                ),
-              );
-            },
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.color,
-            ),
-            child: SizedBox(width: s, height: s),
           ),
         ],
       ),

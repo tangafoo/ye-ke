@@ -1,7 +1,9 @@
 import 'dart:convert';
 
-import 'package:byakugan/services/geo.dart';
 import 'package:flutter/services.dart' show rootBundle;
+
+import '../services/geo.dart';
+import 'grievance.dart';
 
 /// One selectable SISPAA target agency (a leaf of the "Agensi" cascade).
 ///
@@ -176,26 +178,152 @@ class AgencyResolver {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
-  /// Best-effort agency for a coordinate. Returns null when we can't resolve a
-  /// real boundary — the caller then asks the user to pick. Not guessing.
-  static Future<GrievanceAgency?> infer(double lat, double lng) async {
-    await load();
-    if (_all.isEmpty) return null;
+  static const _stateNameByIso = <String, String>{
+    'MY-01': 'johor',
+    'MY-02': 'kedah',
+    'MY-03': 'kelantan',
+    'MY-04': 'melaka',
+    'MY-05': 'negeri sembilan',
+    'MY-06': 'pahang',
+    'MY-07': 'pulau pinang',
+    'MY-08': 'perak',
+    'MY-09': 'perlis',
+    'MY-10': 'selangor',
+    'MY-11': 'terengganu',
+    'MY-12': 'sabah',
+    'MY-13': 'sarawak',
+    'MY-14': 'kuala lumpur',
+    'MY-15': 'labuan',
+    'MY-16': 'putrajaya',
+  };
 
-    if (!MyGeo.inMalaysia(lat, lng)) {
-      return _byValue(_directPbtByIso['MY-14']!);
+  static const _pdtParentByIso = <String, String>{
+    'MY-02': '48545', // Kedah
+    'MY-04': '44534', // Melaka
+    'MY-05': '28736', // Negeri Sembilan
+    'MY-06': '28748:N', // Pahang
+    'MY-08': '46366', // Perak
+    'MY-10': '28823:N', // Selangor
+    'MY-11': '28805', // Terengganu
+  };
+
+  static const _sukByIso = <String, String>{
+    'MY-01': '48175', // Pejabat Setiausaha Kerajaan Johor
+    'MY-02': '28681', // Pejabat Setiausaha Kerajaan Negeri (Kedah)
+    'MY-03': '28694', // Pejabat Setiausaha Kerajaan Negeri (Kelantan)
+    'MY-04': '44288', // Pejabat Setiausaha Kerajaan Negeri Melaka
+    'MY-05': '28738', // Negeri Sembilan State Secretariat Office
+    'MY-06': '28750', // Pejabat Setiausaha Kerajaan Negeri Pahang
+    'MY-07': '28768', // Setiausaha Kerajaan Negeri (Pulau Pinang)
+    'MY-08': '28305', // Pentadbiran Setiausaha Kerajaan Negeri Perak
+    'MY-09': '28793', // Pejabat Setiausaha Kerajaan Negeri Perlis
+    'MY-10': '28814', // SELANGOR STATE GOVERMENT ADMINISTRATION
+    'MY-11': '47617', // Pejabat Setiausaha Kerajaan Terengganu
+    'MY-12': '28947', // Pejabat Setiausaha Kerajaan Negeri (Sabah)
+    'MY-13': '28830', // Setiausaha Kerajaan Negeri Sarawak
+  };
+
+  static GrievanceAgency? _stateBranch(
+    String parentVal,
+    String iso,
+    String fallbackVal,
+  ) {
+    final stateName = _stateNameByIso[iso];
+    if (stateName != null) {
+      for (final a in _all) {
+        if (a.pathValues.length >= 2 &&
+            a.pathValues[a.pathValues.length - 2] == parentVal &&
+            a.label.toLowerCase().contains(stateName)) {
+          return a;
+        }
+      }
     }
+    return _byValue(fallbackVal);
+  }
 
-    final place = await MyGeo.reverse(lat, lng);
-    if (place == null || place.stateCode.isEmpty) return null;
+  static GrievanceAgency? _pdtInState(String iso, List<String> localities) {
+    final parent = _pdtParentByIso[iso];
+    if (parent == null) return null;
+    final pdts = _all.where(
+      (a) =>
+          a.pathValues.length >= 2 &&
+          a.pathValues[a.pathValues.length - 2] == parent,
+    );
+    for (final loc in localities) {
+      final l = loc.toLowerCase();
+      for (final p in pdts) {
+        if (p.label.toLowerCase().contains(l)) return p;
+      }
+    }
+    return pdts.isNotEmpty ? pdts.first : null;
+  }
 
-    final direct = _directPbtByIso[place.stateCode];
+  static GrievanceAgency? _resolveRole(
+    AgencyRole role,
+    String iso,
+    List<String> localities,
+    GrievanceAgency? pbt,
+  ) {
+    switch (role) {
+      case AgencyRole.pbt:
+        return pbt;
+      case AgencyRole.jkr:
+        return _stateBranch('50396', iso, '28245');
+      case AgencyRole.jps:
+        return _stateBranch('28518', iso, '46317');
+      case AgencyRole.llm:
+        return _byValue('28246');
+      case AgencyRole.jas:
+        return _stateBranch('57303', iso, '56013');
+      case AgencyRole.swcorp:
+        return _byValue('43162');
+      case AgencyRole.apad:
+        return _byValue('28507');
+      case AgencyRole.rac:
+        return _byValue('28413');
+      case AgencyRole.motLand:
+        return _byValue('43232');
+      case AgencyRole.jpj:
+        return _stateBranch('28406', iso, '28406');
+      case AgencyRole.bkkm:
+        return _byValue('43401');
+      case AgencyRole.jkn:
+        return _stateBranch('28487', iso, '28487');
+      case AgencyRole.moe:
+        return _byValue('28316');
+      case AgencyRole.pos:
+        return _byValue('28269');
+      case AgencyRole.jbpm:
+        return _stateBranch('28235', iso, '28235');
+      case AgencyRole.rela:
+        return _byValue('44958');
+      case AgencyRole.jim:
+        return _byValue('28230');
+      case AgencyRole.prasarana:
+        return _byValue('50421');
+      case AgencyRole.pdt:
+        return _pdtInState(iso, localities);
+      case AgencyRole.stateSuk:
+        final id = _sukByIso[iso];
+        return id != null ? _byValue(id) : (pbt ?? _byValue('28325'));
+    }
+  }
+
+  static GrievanceAgency? _inferFromPlace(
+    bool inMy,
+    String iso,
+    List<String> localities,
+  ) {
+    if (!inMy) return _byValue(_directPbtByIso['MY-14']!);
+    if (iso.isEmpty) return null;
+
+    final direct = _directPbtByIso[iso];
     if (direct != null) return _byValue(direct);
 
-    final candidates = _pbtsInState(place.stateCode);
+    final candidates = _pbtsInState(iso);
     if (candidates.isEmpty) return null;
 
-    for (final raw in place.localities) {
+    for (final raw in localities) {
       final loc = raw.toLowerCase();
 
       for (final pbt in candidates) {
@@ -210,7 +338,7 @@ class AgencyResolver {
       }
     }
 
-    if (place.stateCode == "MY-07") {
+    if (iso == 'MY-07') {
       const mainland = [
         'seberang perai',
         'butterworth',
@@ -219,9 +347,66 @@ class AgencyResolver {
         'kepala batas',
         'perai',
       ];
-      final joined = place.localities.join(' ').toLowerCase();
+      final joined = localities.join(' ').toLowerCase();
       return _byValue(mainland.any(joined.contains) ? '41332' : '42371');
     }
+
     return null;
+  }
+
+  /// Distiller 1: resolves the local council (PBT) for a coordinate.
+  static Future<GrievanceAgency?> infer(double lat, double lng) async {
+    await load();
+    if (_all.isEmpty) return null;
+
+    final inMy = MyGeo.inMalaysia(lat, lng);
+    if (!inMy) return _byValue(_directPbtByIso['MY-14']!);
+
+    final place = await MyGeo.reverse(lat, lng);
+    if (place == null) return null;
+    return _inferFromPlace(true, place.stateCode, place.localities);
+  }
+
+  /// Distiller 1 + 2: resolves a menu option's ordered agency list (index 0 is
+  /// pre-selected by default; the rest populate the report screen checkboxes).
+  static Future<List<GrievanceAgency>> resolveForSubject(
+    GrievanceSubject subject,
+    double lat,
+    double lng,
+  ) async {
+    await load();
+    if (_all.isEmpty) return const [];
+
+    final inMy = MyGeo.inMalaysia(lat, lng);
+    final place = inMy ? await MyGeo.reverse(lat, lng) : null;
+    final iso = inMy ? (place?.stateCode ?? '') : 'MY-14';
+    final localities = place?.localities ?? const <String>[];
+    return resolveForPlace(
+      subject,
+      inMalaysia: inMy,
+      stateCode: iso,
+      localities: localities,
+    );
+  }
+
+  /// Pure resolution step (no network) — used by [resolveForSubject] and tests.
+  static List<GrievanceAgency> resolveForPlace(
+    GrievanceSubject subject, {
+    required bool inMalaysia,
+    required String stateCode,
+    List<String> localities = const [],
+  }) {
+    if (_all.isEmpty) return const [];
+    final pbt = _inferFromPlace(inMalaysia, stateCode, localities);
+
+    final out = <GrievanceAgency>[];
+    final seen = <String>{};
+    for (final role in subject.agencies) {
+      final match = _resolveRole(role, stateCode, localities, pbt);
+      if (match != null && seen.add(match.value)) {
+        out.add(match);
+      }
+    }
+    return out;
   }
 }
