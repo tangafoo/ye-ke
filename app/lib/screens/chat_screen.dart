@@ -168,18 +168,17 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     // Gate 3: resolve the option's ordered agencies (PBT + umbrella bodies).
-    // Only fall back to the manual picker if nothing resolved at all.
+    // Never a picker: if nothing resolves, say so and stop — no guessing.
     await AgencyResolver.load();
     if (!mounted) return;
-    var agencies = await AgencyResolver.resolveForSubject(
+    final agencies = await AgencyResolver.resolveForSubject(
       subject,
       fix.latitude,
       fix.longitude,
     );
     if (agencies.isEmpty) {
-      final picked = await _pickAgency();
-      if (picked == null) return;
-      agencies = [picked];
+      _showToast('Could not determine the agency for this location.');
+      return;
     }
 
     if (!mounted) return;
@@ -194,50 +193,6 @@ class _ChatScreenState extends State<ChatScreen> {
           latLng: '${fix.latitude},${fix.longitude}',
           agencies: agencies,
         ),
-      ),
-    );
-  }
-
-  Future<GrievanceAgency?> _pickAgency() {
-    final all = AgencyResolver.all;
-    return showModalBottomSheet<GrievanceAgency>(
-      context: context,
-      backgroundColor: YeKe.cream,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.55,
-        minChildSize: 0.25,
-        maxChildSize: 0.9,
-        builder: (_, scroll) => all.isEmpty
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Agency data not loaded yet.',
-                    style: TextStyle(color: YeKe.night),
-                  ),
-                ),
-              )
-            : ListView.builder(
-                controller: scroll,
-                itemCount: all.length,
-                itemBuilder: (_, i) {
-                  final a = all[i];
-                  return ListTile(
-                    title: Text(
-                      a.label,
-                      style: const TextStyle(color: YeKe.night),
-                    ),
-                    subtitle: Text(
-                      a.pathLabels.join(' › '),
-                      style: const TextStyle(color: YeKe.leather, fontSize: 12),
-                    ),
-                    onTap: () => Navigator.pop(context, a),
-                  );
-                },
-              ),
       ),
     );
   }
@@ -352,28 +307,36 @@ class _ChatScreenState extends State<ChatScreen> {
                             SizedBox(
                               height: 24,
                               child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  if (_rulingBody != null) ...[
-                                    const Padding(
-                                      padding: EdgeInsets.only(right: 7),
-                                      child: LivePulseDot(),
-                                    ),
-                                    Flexible(
-                                      child: Text(
-                                        _rulingBody!.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: YeKe.white,
-                                          fontFamily: 'Chelsea',
-                                          fontSize: 14,
-                                          height: 1.2,
-                                        ),
+                                  if (_rulingBody != null)
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          const Padding(
+                                            padding: EdgeInsets.only(right: 7),
+                                            child: LivePulseDot(),
+                                          ),
+                                          Flexible(
+                                            child: Text(
+                                              _rulingBody!.displayName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: YeKe.white,
+                                                fontFamily: 'Chelsea',
+                                                fontSize: 14,
+                                                height: 1.2,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
+                                    )
+                                  else
+                                    const Spacer(),
                                   SizedBox(
                                     width: 24,
                                     height: 24,

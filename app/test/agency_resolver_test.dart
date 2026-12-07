@@ -81,7 +81,71 @@ void main() {
         expect(a.targetId, isNotEmpty);
         expect(a.targetOri, isNotEmpty);
         expect(a.cascade, isNotEmpty);
+        // Every resolved agency carries an English display name.
+        expect(a.english, isNotNull, reason: '${s.id}: ${a.label}');
+        expect(a.displayName, isNot(contains('Jabatan')));
+        expect(a.displayName, isNot(contains('Majlis')));
       }
     }
+  });
+
+  test('English names translate Malay council and state-branch labels', () {
+    List<GrievanceAgency> resolve(String id) =>
+        AgencyResolver.resolveForPlace(
+          _byId(id),
+          inMalaysia: true,
+          stateCode: 'MY-05',
+          localities: const ['Seremban'],
+        );
+
+    expect(resolve('flooding').map((a) => a.english).toList(), [
+      'Seremban City Council',
+      'Public Works Department (JKR) — Negeri Sembilan',
+      'Department of Irrigation and Drainage (JPS) — Negeri Sembilan',
+      'Seremban District and Land Office',
+    ]);
+
+    final pj = AgencyResolver.resolveForPlace(
+      _byId('pothole'),
+      inMalaysia: true,
+      stateCode: 'MY-10',
+      localities: const ['Petaling Jaya', 'Petaling'],
+    );
+    expect(pj.first.english, 'Petaling Jaya City Council');
+    expect(pj[2].english, 'Malaysian Highway Authority (LLM)');
+
+    expect(resolve('train_service_sucks')[0].english,
+        'Land Public Transport Agency (APAD)');
+    expect(resolve('ehailing_creep')[1].english,
+        'Road Transport Department (JPJ) — Negeri Sembilan');
+    expect(resolve('food_poisoning')[0].english,
+        'Ministry of Health — Food Safety and Quality Programme (BKKM)');
+    expect(resolve('appraisal')[0].english,
+        'State Health Department (JKN) — Negeri Sembilan');
+    expect(resolve('appraisal')[2].english, 'Pos Malaysia');
+    expect(resolve('new_bus_route')[1].english,
+        'State Secretariat Office (SUK) — Negeri Sembilan');
+  });
+
+  test('Sabah and Sarawak route to state JKR, not federal headquarters', () {
+    List<GrievanceAgency> resolve(String id, String iso, List<String> loc) =>
+        AgencyResolver.resolveForPlace(
+          _byId(id),
+          inMalaysia: true,
+          stateCode: iso,
+          localities: loc,
+        );
+
+    final sabah = resolve('flooding', 'MY-12', const ['Kota Kinabalu']);
+    final sabahJkr = sabah.firstWhere((a) => a.value == '41317');
+    expect(sabahJkr.label, 'Jabatan Kerja Raya Sabah');
+    expect(sabahJkr.english, 'Public Works Department (JKR) — Sabah');
+    expect(sabah.map((a) => a.value), isNot(contains('28245')));
+
+    final sarawak = resolve('pothole', 'MY-13', const ['Kuching']);
+    final sarawakJkr = sarawak.firstWhere((a) => a.value == '44749');
+    expect(sarawakJkr.label, 'Jabatan Kerja Raya Sarawak');
+    expect(sarawakJkr.english, 'Public Works Department (JKR) — Sarawak');
+    expect(sarawak.map((a) => a.value), isNot(contains('28245')));
   });
 }

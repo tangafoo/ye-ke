@@ -334,7 +334,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
                 : _ReportForm(
                     subject: _subject,
                     imageAsset: widget.subject.imageAsset,
-                    municipal: _agency.municipal,
+                    municipal: _agency.displayName,
                     agencies: widget.agencies,
                     selectedAgency: _selectedAgency,
                     onSelectAgency: (i) => setState(() => _selectedAgency = i),
@@ -658,14 +658,29 @@ class _ReportForm extends StatelessWidget {
                           checkColor: YeKe.white,
                         ),
                         Expanded(
-                          child: Text(
-                            agencies[i].label,
-                            style: TextStyle(
-                              color: i == selectedAgency
-                                  ? YeKe.white
-                                  : YeKe.sub,
-                              fontSize: 13,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // English first — no Malay as the primary name.
+                              Text(
+                                agencies[i].displayName,
+                                style: TextStyle(
+                                  color: i == selectedAgency
+                                      ? YeKe.white
+                                      : YeKe.sub,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              // SISPAA's own label, kept small for reference.
+                              if (agencies[i].english != null)
+                                Text(
+                                  agencies[i].label,
+                                  style: TextStyle(
+                                    color: YeKe.sub.withValues(alpha: 0.7),
+                                    fontSize: 10,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ],

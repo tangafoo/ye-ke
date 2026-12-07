@@ -59,6 +59,61 @@ class IdentityService {
     }
   }
 
+  /// Signs into an existing linked account and stores the new server session
+  /// on this device. The backend creates a separate session for the account.
+  Future<String?> signIn(String handle, String password) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$apiBaseUrl/auth/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'handle': handle.trim().toLowerCase(),
+              'password': password,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) {
+        final message = res.body.trim();
+        return message.isEmpty ? 'Sign in failed' : message;
+      }
+
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final userId = body['user_id'] as String?;
+      final newToken = body['token'] as String?;
+      if (userId == null || newToken == null) {
+        return 'Invalid sign-in response';
+      }
+
+      await _storage.write(key: _kUserId, value: userId);
+      await _storage.write(key: _kToken, value: newToken);
+      return null;
+    } catch (_) {
+      return 'Offline';
+    }
+  }
+
+  /// Revokes this device's current session when reachable, then clears its
+  /// local identity so the app can register a fresh anonymous user.
+  Future<void> signOut() async {
+    final currentToken = await token();
+    if (currentToken != null) {
+      try {
+        await http
+            .post(
+              Uri.parse('$apiBaseUrl/auth/logout'),
+              headers: {'Authorization': 'Bearer $currentToken'},
+            )
+            .timeout(const Duration(seconds: 10));
+      } catch (_) {
+        // Local sign-out must still complete if the network is unavailable.
+      }
+    }
+
+    await _storage.delete(key: _kToken);
+    await _storage.delete(key: _kUserId);
+  }
+
   /// Handle uniqueness probe. null = unknown/offline/invalid, true = free,
   /// false = taken.
   Future<bool?> handleAvailable(String handle) async {

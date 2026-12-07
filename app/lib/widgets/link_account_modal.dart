@@ -2,91 +2,31 @@ import 'dart:async';
 
 import 'package:byakugan/services/account_link_state.dart';
 import 'package:byakugan/services/identity_service.dart';
-import 'package:byakugan/services/yeke_overlay.dart';
 import 'package:byakugan/services/yeke_toast.dart';
-import 'package:byakugan/theme/filters.dart';
-import 'package:byakugan/theme/sway.dart';
 import 'package:byakugan/theme/ye_ke.dart';
-import 'package:byakugan/widgets/bottom_bar.dart';
 import 'package:flutter/material.dart';
+
+import 'account_modal_shell.dart';
 
 Future<void> showLinkAccountModal(
   BuildContext context, {
   bool behindBottomBar = false,
-}) {
-  // Shell-body layer: above screens, BELOW the bottom bar / FAB.
-  if (behindBottomBar) {
-    YekeOverlay.show(LinkAccountCard(onClose: YekeOverlay.dismiss));
-    return Future.value();
-  }
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close',
-    barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 250),
-    transitionBuilder: (_, a, _, child) => FadeTransition(
-      opacity: a,
-      child: ScaleTransition(
-        scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
-        child: child,
-      ),
-    ),
-    pageBuilder: (_, _, _) {
-      // Keep the shell bottom bar sharp: blur only the area above it; the
-      // bar region gets the tint but no BackdropFilter.
-      final barH = kBottomBarHeight + MediaQuery.viewPaddingOf(context).bottom;
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: Stack(
-                children: [
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: barH,
-                    // ClipRect confines the filter: with no clip ancestor
-                    // BackdropFilter blurs the FULL screen (incl. the bar).
-                    child: ClipRect(
-                      child: BackdropFilter(
-                        filter: YeKeFilters.blurSm,
-                        child: Container(color: Colors.black45),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: barH,
-                    child: Container(color: Colors.black45),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Center(
-            child: LinkAccountCard(onClose: () => Navigator.of(context).pop()),
-          ),
-        ],
-      );
-    },
-  );
-}
+}) => showAccountModal(
+  context,
+  behindBottomBar: behindBottomBar,
+  builder: (onClose) => _LinkAccountCard(onClose: onClose),
+);
 
-class LinkAccountCard extends StatefulWidget {
-  const LinkAccountCard({super.key, required this.onClose});
+class _LinkAccountCard extends StatefulWidget {
+  const _LinkAccountCard({required this.onClose});
 
   final VoidCallback onClose;
 
   @override
-  State<LinkAccountCard> createState() => _LinkAccountCardState();
+  State<_LinkAccountCard> createState() => _LinkAccountCardState();
 }
 
-class _LinkAccountCardState extends State<LinkAccountCard> {
+class _LinkAccountCardState extends State<_LinkAccountCard> {
   static const _busyLabels = [
     'hashing password...',
     'activating YeKe database...',
@@ -117,87 +57,35 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Stack(
-          children: [
-            // Material ancestor: TextField needs it (ink + DefaultTextStyle).
-            Material(
-              color: YeKe.cream,
-              borderRadius: BorderRadius.circular(12),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 56),
-                    _label('HANDLE'),
-                    _field(
-                      _handle,
-                      hint: '@someone',
-                      onChanged: _onHandleChanged,
-                      suffix: _handleSuffix(),
-                    ),
-                    const SizedBox(height: 16),
-                    _label('NEW PASSWORD'),
-                    _field(_pass, hint: '6+ characters', obscure: true),
-                    const SizedBox(height: 18),
-                    _makeButton(),
-                    const SizedBox(height: 20),
-                    const Text(
-                      "No password recovery built (yet). Please don't forget it!",
-                      style: TextStyle(
-                        color: YeKe.dusky,
-                        fontSize: 11,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+    return AccountModalFrame(
+      brandLabel: 'YEKE ⸺ LINK',
+      haloColor: YeKe.stand,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _label('HANDLE'),
+          _field(
+            _handle,
+            hint: '@someone',
+            onChanged: _onHandleChanged,
+            suffix: _handleSuffix(),
+          ),
+          const SizedBox(height: 16),
+          _label('NEW PASSWORD'),
+          _field(_pass, hint: '6+ characters', obscure: true),
+          const SizedBox(height: 18),
+          _makeButton(),
+          const SizedBox(height: 20),
+          const Text(
+            "No password recovery built (yet). Please don't forget it!",
+            style: TextStyle(
+              color: YeKe.dusky,
+              fontSize: 11,
+              decoration: TextDecoration.none,
             ),
-            Positioned(
-              top: 16,
-              right: 16,
-              left: 16,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'YEKE',
-                    style: TextStyle(
-                      fontSize: 10,
-                      letterSpacing: 2,
-                      fontFamily: 'Faculty',
-                      color: YeKe.night,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: Stack(
-                      alignment: Alignment.topRight,
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: YeKe.stand.withValues(alpha: 0.80),
-                            shape: BoxShape.circle,
-                          ),
-                          child: SizedBox(width: 30, height: 30),
-                        ),
-                        const YeKeBrain(width: 56),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -380,7 +268,7 @@ class _LinkAccountCardState extends State<LinkAccountCard> {
   );
 
   void _submit() async {
-    // client-side mirror of BE rules, fail fast via YekeToast
+    // Client-side mirror of the account flow rules; fail fast via YekeToast.
     final h = _handle.text.trim().toLowerCase();
     if (!RegExp(r'^[a-z0-9._-]{3,20}$').hasMatch(h)) {
       YekeToast.show('Handle: 3-20 chars, letters/numbers/._-');

@@ -36,9 +36,11 @@ class HoverTooltip extends StatefulWidget {
   State<HoverTooltip> createState() => _HoverTooltipState();
 }
 
-class _HoverTooltipState extends State<HoverTooltip> {
+class _HoverTooltipState extends State<HoverTooltip>
+    with SingleTickerProviderStateMixin {
   static const _hoverDelay = Duration(milliseconds: 60);
   static const _tapHideAfter = Duration(milliseconds: 2000);
+  static const _transitionDuration = Duration(milliseconds: 180);
   static const _margin = 16.0;
   static const _gap = 8.0;
   static const _surfaceHeight = 60.0;
@@ -50,12 +52,27 @@ class _HoverTooltipState extends State<HoverTooltip> {
   Timer? _showTimer;
   Timer? _hideTimer;
   PointerDeviceKind? _lastKind;
+  bool _closing = false;
+
+  late final AnimationController _transition = AnimationController(
+    vsync: this,
+    duration: _transitionDuration,
+  );
+  late final Animation<double> _scale = Tween<double>(begin: 0.94, end: 1)
+      .animate(
+        CurvedAnimation(
+          parent: _transition,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      );
 
   bool get _touch => _lastKind == PointerDeviceKind.touch;
 
   @override
   void dispose() {
-    _remove();
+    _remove(animate: false);
+    _transition.dispose();
     super.dispose();
   }
 
@@ -67,25 +84,50 @@ class _HoverTooltipState extends State<HoverTooltip> {
         widget.subtitle != oldWidget.subtitle) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _entry == null) return;
-        _remove();
+        _remove(animate: false);
         _show();
         if (_touch) _hideTimer = Timer(_tapHideAfter, _remove);
       });
     }
   }
 
-  void _remove() {
-    _entry?.remove();
-    _entry = null;
-
+  void _remove({bool animate = true}) {
     _showTimer?.cancel();
     _showTimer = null;
     _hideTimer?.cancel();
     _hideTimer = null;
+
+    final entry = _entry;
+    if (entry == null) return;
+    if (!animate) {
+      entry.remove();
+      _entry = null;
+      _closing = false;
+      _transition.value = 0;
+      return;
+    }
+    if (_closing) return;
+
+    _closing = true;
+    _transition.reverse().whenComplete(() {
+      if (_entry == entry && _transition.status == AnimationStatus.dismissed) {
+        entry.remove();
+        _entry = null;
+      }
+      _closing = false;
+    });
   }
 
   void _scheduleShow() {
-    if (_entry != null || _showTimer != null) return;
+    if (_entry != null) {
+      // Re-entering during the exit animation reverses it smoothly.
+      if (_closing) {
+        _closing = false;
+        _transition.forward();
+      }
+      return;
+    }
+    if (_showTimer != null) return;
 
     _showTimer = Timer(_hoverDelay, () {
       _showTimer = null;
@@ -165,13 +207,22 @@ class _HoverTooltipState extends State<HoverTooltip> {
             child: SizedBox(
               width: w,
               child: Center(
-                child: _TooltipSurface(
-                  maxWidth: maxW,
-                  title: widget.title,
-                  subtitle: widget.subtitle,
-                  titleStyle: widget.titleStyle,
-                  subtitleStyle: widget.subtitleStyle,
-                  textAlign: widget.textAlign,
+                child: ScaleTransition(
+                  scale: _scale,
+                  alignment: below
+                      ? Alignment.topCenter
+                      : Alignment.bottomCenter,
+                  child: FadeTransition(
+                    opacity: _transition,
+                    child: _TooltipSurface(
+                      maxWidth: maxW,
+                      title: widget.title,
+                      subtitle: widget.subtitle,
+                      titleStyle: widget.titleStyle,
+                      subtitleStyle: widget.subtitleStyle,
+                      textAlign: widget.textAlign,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -181,6 +232,8 @@ class _HoverTooltipState extends State<HoverTooltip> {
     );
     Overlay.of(context).insert(entry);
     _entry = entry;
+    _closing = false;
+    _transition.forward(from: 0);
   }
 
   void _onTap() {

@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ping.dart';
 import '../widgets/radar_view.dart';
 import '../widgets/bottom_bar.dart';
+import '../widgets/hover_tooltip.dart';
 import '../api/ping_client.dart';
 import '../api/scan_client.dart';
 import '../config.dart';
@@ -1610,43 +1611,62 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                               const SizedBox(width: 8),
                               ValueListenableBuilder<LocationPermission?>(
                                 valueListenable: LocationState.permission,
-                                builder: (context, permission, _) {
-                                  final granted = LocationState.isGranted(
-                                    permission,
-                                  );
-                                  final live = _currentLoc != null;
-                                  final locating =
-                                      granted && !live && _following;
+                                builder: (context, permission, child) =>
+                                    ValueListenableBuilder<bool>(
+                                      valueListenable:
+                                          LocationState.deviceLocationOn,
+                                      builder: (context, deviceLocationOn, _) {
+                                        final granted = LocationState.isGranted(
+                                          permission,
+                                        );
+                                        final enabled =
+                                            granted && deviceLocationOn;
+                                        final live = _currentLoc != null;
+                                        final locating =
+                                            enabled && !live && _following;
 
-                                  return IconButton.filled(
-                                    onPressed: granted ? _centerOnMe : null,
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: live
-                                          ? YeKe.astroboy
-                                          : YeKe.dusky,
-                                      disabledBackgroundColor: YeKe.dusky
-                                          .withValues(alpha: 0.5),
-                                    ),
-                                    icon: locating
-                                        ? const SizedBox(
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: YeKe.door,
-                                            ),
-                                          )
-                                        : Icon(
-                                            Icons.location_pin,
-                                            color: live
-                                                ? YeKe.night
-                                                : YeKe.door.withValues(
-                                                    alpha: granted ? 1 : 0.5,
-                                                  ),
-                                            size: 18,
+                                        final button = IconButton.filled(
+                                          onPressed: enabled
+                                              ? _centerOnMe
+                                              : null,
+                                          style: IconButton.styleFrom(
+                                            backgroundColor: live
+                                                ? YeKe.astroboy
+                                                : YeKe.dusky,
+                                            disabledBackgroundColor: YeKe.dusky
+                                                .withValues(alpha: 0.5),
                                           ),
-                                  );
-                                },
+                                          icon: locating
+                                              ? const SizedBox(
+                                                  width: 18,
+                                                  height: 18,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: YeKe.door,
+                                                      ),
+                                                )
+                                              : Icon(
+                                                  Icons.location_pin,
+                                                  color: live
+                                                      ? YeKe.night
+                                                      : YeKe.door.withValues(
+                                                          alpha: enabled
+                                                              ? 1
+                                                              : 0.5,
+                                                        ),
+                                                  size: 18,
+                                                ),
+                                        );
+
+                                        return enabled
+                                            ? button
+                                            : HoverTooltip(
+                                                title: 'No location enabled',
+                                                child: button,
+                                              );
+                                      },
+                                    ),
                               ),
                             ],
                           ),

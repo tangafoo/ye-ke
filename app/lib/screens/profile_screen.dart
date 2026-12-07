@@ -8,6 +8,8 @@ import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
 import 'package:byakugan/widgets/link_account_modal.dart';
+import 'package:byakugan/widgets/sign_in_modal.dart';
+import 'package:byakugan/widgets/sign_out_modal.dart';
 import 'package:byakugan/services/yeke_toast.dart';
 import 'package:byakugan/widgets/hover_tooltip.dart';
 import 'package:flutter/foundation.dart';
@@ -73,6 +75,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   bool _linked = false;
   String _identityText = ''; // handle when linked, anonName otherwise
   bool _busy = false;
+  bool _signingOut = false;
 
   /// Hold the bare wallpaper to ghost the UI away and fade out its grain.
   bool _showWallpaper = false;
@@ -427,6 +430,33 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (mounted) setState(() => _pd = pd);
   }
 
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await _identity.signOut();
+      AccountLinkState.forget();
+      AvatarState.set(null);
+      if (!mounted) return;
+
+      setState(() {
+        _linked = false;
+        _identityText = '';
+        _avatarUrl = null;
+        _pd = null;
+      });
+
+      // Start a new anonymous session on this device. Existing account data
+      // stays on the account; this does not migrate the old anonymous record.
+      await _load();
+      if (mounted) YekeToast.show('Signed out ⸺ see ya');
+    } catch (_) {
+      if (mounted) YekeToast.show("Couldn't sign out on this device");
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
   Future<void> _openPersonalData() async {
     final pd = _pd;
     final token = await _identity.token();
@@ -648,6 +678,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                   child: SingleChildScrollView(
                     hitTestBehavior: HitTestBehavior.translucent,
+                    // A hold reveals the wallpaper; pointer movement should
+                    // tilt it, not drag the profile content underneath.
+                    physics: _showWallpaper
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         minHeight: viewport.maxHeight,
@@ -666,6 +701,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           child: Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: isDesktop ? 32 : 16,
+                              vertical: 30,
                             ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -721,16 +757,17 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                 children: [
                                                   // Anon rows always carry their minted name;
                                                   // never show the ANONYMOUS tag on its own.
-                                                  if (_linked)
+                                                  if (_linked) ...[
                                                     Text(
                                                       'HANDLE',
                                                       style: _anonTagStyle,
                                                     ),
-                                                  const SizedBox(height: 3),
-                                                  Text(
-                                                    '@$_identityText',
-                                                    style: _anonNameStyle,
-                                                  ),
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      '@$_identityText',
+                                                      style: _anonNameStyle,
+                                                    ),
+                                                  ],
                                                   if (!_linked &&
                                                       _identityText
                                                           .isNotEmpty) ...[
@@ -852,7 +889,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 30),
                                 // Section header row: tight black highlighter label on the
                                 // left, badge icon on the right.
 
@@ -915,7 +952,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(12),
                                   child: BackdropFilter(
-                                    // TODO: filter changes to md ONCE saved > 1
                                     filter: YeKeFilters.blurSm,
                                     // No double-border preset in BoxDecoration — two
                                     // nested lines with a gap is the standard approach.
@@ -955,7 +991,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   ),
                                 ),
                                 ...[
-                                  const SizedBox(height: 20),
+                                  const SizedBox(height: 30),
                                   // Settings rows use Wrap (spaceBetween) so each label/control
                                   // pair sits on one line when wide and wraps cleanly when narrow.
                                   Align(
@@ -1138,6 +1174,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                         );
                                                       } else {
                                                         return Column(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
                                                           children: [
                                                             Container(
                                                               color: YeKe
@@ -1223,6 +1264,66 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                             .w800,
                                                                     color: YeKe
                                                                         .bg1,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 12,
+                                                            ),
+                                                            // Sign-in flow.
+                                                            Container(
+                                                              color: YeKe
+                                                                  .pancham
+                                                                  .withValues(
+                                                                    alpha: 0.8,
+                                                                  ),
+                                                              child: Padding(
+                                                                padding:
+                                                                    const EdgeInsets.symmetric(
+                                                                      horizontal:
+                                                                          6,
+                                                                      vertical:
+                                                                          2,
+                                                                    ),
+                                                                child: TextButton(
+                                                                  onPressed: () {
+                                                                    showSignInModal(
+                                                                      context,
+                                                                      behindBottomBar:
+                                                                          true,
+                                                                      onSignedIn:
+                                                                          _load,
+                                                                    );
+                                                                  },
+                                                                  style: TextButton.styleFrom(
+                                                                    visualDensity:
+                                                                        VisualDensity
+                                                                            .compact,
+                                                                    tapTargetSize:
+                                                                        MaterialTapTargetSize
+                                                                            .shrinkWrap,
+                                                                    alignment:
+                                                                        Alignment
+                                                                            .centerLeft,
+                                                                    minimumSize:
+                                                                        Size.zero,
+                                                                    padding:
+                                                                        EdgeInsets
+                                                                            .zero,
+                                                                  ),
+                                                                  child: Text(
+                                                                    'Sign In',
+                                                                    style: TextStyle(
+                                                                      fontFamily:
+                                                                          'Faculty',
+                                                                      fontSize:
+                                                                          14,
+                                                                      color: YeKe
+                                                                          .white,
+                                                                      letterSpacing:
+                                                                          1.1,
+                                                                    ),
                                                                   ),
                                                                 ),
                                                               ),
@@ -1786,6 +1887,108 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                 ),
                                               ),
                                             ],
+                                          ),
+                                          ValueListenableBuilder<bool?>(
+                                            valueListenable:
+                                                AccountLinkState.linked,
+                                            builder: (_, linked, _) {
+                                              if (!(linked ?? _linked)) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              return Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 12,
+                                                ),
+                                                child: Align(
+                                                  alignment:
+                                                      AlignmentDirectional
+                                                          .centerStart,
+                                                  child: Container(
+                                                    color: YeKe.pancham
+                                                        .withValues(alpha: 0.7),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 2,
+                                                          ),
+                                                      child: TextButton(
+                                                        onPressed: _signingOut
+                                                            ? null
+                                                            : () => showSignOutModal(
+                                                                context,
+                                                                behindBottomBar:
+                                                                    true,
+                                                                onConfirm:
+                                                                    _signOut,
+                                                              ),
+                                                        style: TextButton.styleFrom(
+                                                          foregroundColor:
+                                                              YeKe.white,
+                                                          disabledForegroundColor:
+                                                              YeKe.sub,
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          tapTargetSize:
+                                                              MaterialTapTargetSize
+                                                                  .shrinkWrap,
+                                                          alignment: Alignment
+                                                              .centerLeft,
+                                                          minimumSize:
+                                                              Size.zero,
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                        ),
+                                                        child: _signingOut
+                                                            ? Row(
+                                                                mainAxisSize:
+                                                                    MainAxisSize
+                                                                        .min,
+                                                                children: [
+                                                                  const SizedBox(
+                                                                    width: 12,
+                                                                    height: 12,
+                                                                    child: CircularProgressIndicator(
+                                                                      strokeWidth:
+                                                                          1.8,
+                                                                      color: YeKe
+                                                                          .cream,
+                                                                    ),
+                                                                  ),
+                                                                  const SizedBox(
+                                                                    width: 6,
+                                                                  ),
+                                                                  const Text(
+                                                                    'Signing out…',
+                                                                    style: TextStyle(
+                                                                      fontFamily:
+                                                                          'Faculty',
+                                                                      fontSize:
+                                                                          14,
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              )
+                                                            : const Text(
+                                                                'Sign out',
+                                                                style: TextStyle(
+                                                                  fontFamily:
+                                                                      'Faculty',
+                                                                  fontSize: 14,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w800,
+                                                                  letterSpacing:
+                                                                      1.1,
+                                                                ),
+                                                              ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                           ),
                                         ],
                                       ),
