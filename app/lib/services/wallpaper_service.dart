@@ -18,6 +18,13 @@ class Wallpaper {
 class WallpaperService {
   WallpaperService(this._prefs);
 
+  /// Initialized once at startup (StartupGate already awaits prefs), so the
+  /// profile restores its choice synchronously — no flash of the default art.
+  static WallpaperService? _instance;
+  static WallpaperService get instance => _instance!;
+  static void init(SharedPreferences prefs) =>
+      _instance = WallpaperService(prefs);
+
   static const storageKey = 'yk_wallpaper_index';
   static const deskStorageKey = 'yk_desk_wallpaper_index';
 

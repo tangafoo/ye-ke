@@ -13,7 +13,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'services/account_link_state.dart';
 import 'services/identity_service.dart';
+import 'services/wallpaper_service.dart';
 import 'services/yeke_overlay.dart';
 import 'services/yeke_toast.dart';
 import 'theme/filters.dart';
@@ -70,6 +72,9 @@ class _StartupGateState extends State<StartupGate> {
 
   Future<void> _decide() async {
     final prefs = await SharedPreferences.getInstance();
+    // Warm the singletons before any screen builds — screens read them sync.
+    WallpaperService.init(prefs);
+    AccountLinkState.warm(prefs);
 
     if (prefs.getBool(_kOnboardingDone) ?? false) {
       if (!mounted) return;
@@ -411,7 +416,7 @@ class _AppShellState extends State<AppShell>
         children: [
           Stack(
             children: [
-              _tabLayer(0, const ChatScreen()),
+              _tabLayer(0, ChatScreen(onOpenProfile: () => _goTab(2))),
               _tabLayer(1, MapScreen(key: _mapKey)),
               _tabLayer(2, const ProfileScreen()),
             ],

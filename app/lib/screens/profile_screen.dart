@@ -28,6 +28,7 @@ import '../services/avatar_state.dart';
 import '../services/location_state.dart';
 import '../services/identity_service.dart';
 import '../services/wallpaper_service.dart';
+import '../services/account_link_state.dart';
 import '../theme/filters.dart';
 import '../theme/ye_ke.dart';
 
@@ -35,8 +36,6 @@ import '../theme/ye_ke.dart';
 /// below the 38% that would start flattening the art. A plain ColoredBox, not
 /// an Opacity widget: fractional Opacity needs an offscreen buffer.
 const _scrim = Colors.black26;
-
-bool? _desktop;
 
 /// The `ANONYMOUS` tag (or `@handle`). Separate style from the name below.
 var _anonTagStyle = TextStyle(
@@ -51,6 +50,7 @@ const _anonNameStyle = TextStyle(
   color: YeKe.white,
   fontFamily: 'Chelsea',
   fontSize: 16,
+  letterSpacing: 0.7,
   fontWeight: FontWeight.bold,
 );
 
@@ -212,7 +212,8 @@ class _ProfileScreenState extends State<ProfileScreen>
   final LayerLink _avatarLink = LayerLink();
   final GlobalKey _avatarAnchorKey = GlobalKey();
 
-  WallpaperService? _wallpaper;
+  bool? _desktop;
+
   int _wallpaperIndex = 0;
 
   QuickActionService? _quickAction;
@@ -290,19 +291,11 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (desktop == _desktop) return;
     _desktop = desktop;
     _borderTimer?.cancel();
-    _loadWallpaper(desktop);
-  }
-
-  Future<void> _loadWallpaper(bool desktop) async {
-    final prefs = await SharedPreferences.getInstance();
-    final service = WallpaperService(prefs);
-
-    if (!mounted || desktop != _desktop) return;
-    final index = service.load(desktop: desktop);
+    // Synchronous restore from the startup-warmed cache: the FIRST frame
+    // already shows the saved choice — no default-art flash, no crossfade.
+    final index = WallpaperService.instance.load(desktop: desktop);
     setState(() {
-      _wallpaper = service;
       _wallpaperIndex = index;
-      // A restored choice has no transition — apply its border immediately.
       _savedBorder = WallpaperService.forPlatform(desktop)[index].border;
     });
   }
@@ -394,12 +387,10 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   /// The arrows move the index and remember it locally; nothing hits the DB.
   void _cycleWallpaper(int delta) {
-    final service = _wallpaper;
-    final desktop = _desktop;
-
-    if (service == null || desktop == null) return;
+    final desktop = _desktop ?? Breakpoints.isDesktop(context);
+    final service = WallpaperService.instance;
     final list = WallpaperService.forPlatform(desktop);
-    final current = _wallpaperIndex < list.length ? _wallpaperIndex : 0;
+    final current = _wallpaperIndex.clamp(0, list.length - 1);
     final next = service.step(current, delta, desktop: desktop);
 
     setState(() => _wallpaperIndex = next);
@@ -428,6 +419,8 @@ class _ProfileScreenState extends State<ProfileScreen>
         _identityText = profile.isLinked ? profile.handle : profile.anonName;
       });
       AvatarState.set(_avatarUrl);
+      // Same /me answer feeds the shared cache — no second request.
+      AccountLinkState.remember(profile.isLinked, profile.handle);
     }
 
     final pd = await _pdClient.load(token);
@@ -730,9 +723,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                   // never show the ANONYMOUS tag on its own.
                                                   if (_linked)
                                                     Text(
-                                                      '@$_identityText',
+                                                      'HANDLE',
                                                       style: _anonTagStyle,
                                                     ),
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    '@$_identityText',
+                                                    style: _anonNameStyle,
+                                                  ),
                                                   if (!_linked &&
                                                       _identityText
                                                           .isNotEmpty) ...[
@@ -740,6 +738,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                       'ANONYMOUS',
                                                       style: _anonTagStyle,
                                                     ),
+                                                    const SizedBox(height: 3),
                                                     Text(
                                                       _identityText,
                                                       style: _anonNameStyle,
@@ -1049,74 +1048,189 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
                                                 children: [
-                                                  Container(
-                                                    color: YeKe.pancham
-                                                        .withValues(alpha: 0.8),
-                                                    child: Padding(
-                                                      padding:
-                                                          EdgeInsetsGeometry.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 2,
+                                                  ValueListenableBuilder<bool?>(
+                                                    valueListenable:
+                                                        AccountLinkState.linked,
+                                                    builder: (_, linked, _) {
+                                                      final linkedNow =
+                                                          linked ?? _linked;
+
+                                                      if (linkedNow) {
+                                                        return SizedBox(
+                                                          width:
+                                                              double.infinity,
+                                                          child: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .max,
+                                                            mainAxisAlignment:
+                                                                MainAxisAlignment
+                                                                    .spaceBetween,
+                                                            children: [
+                                                              Container(
+                                                                color: YeKe
+                                                                    .pancham
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.8,
+                                                                    ),
+                                                                child: Padding(
+                                                                  padding:
+                                                                      EdgeInsetsGeometry.symmetric(
+                                                                        horizontal:
+                                                                            6,
+                                                                        vertical:
+                                                                            2,
+                                                                      ),
+                                                                  child: TextButton(
+                                                                    onPressed:
+                                                                        () {},
+                                                                    style: TextButton.styleFrom(
+                                                                      visualDensity:
+                                                                          VisualDensity
+                                                                              .compact,
+                                                                      tapTargetSize:
+                                                                          MaterialTapTargetSize
+                                                                              .shrinkWrap,
+                                                                      alignment:
+                                                                          Alignment
+                                                                              .centerLeft,
+                                                                      minimumSize:
+                                                                          Size.zero,
+                                                                      padding:
+                                                                          EdgeInsets
+                                                                              .zero,
+                                                                    ),
+                                                                    child: Text(
+                                                                      'Linked',
+                                                                      style: TextStyle(
+                                                                        fontFamily:
+                                                                            'Faculty',
+                                                                        fontSize:
+                                                                            14,
+                                                                        fontWeight:
+                                                                            FontWeight.w800,
+                                                                        color: YeKe
+                                                                            .white,
+                                                                        letterSpacing:
+                                                                            1.1,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              const CircleAvatar(
+                                                                radius: 12,
+                                                                backgroundColor:
+                                                                    YeKe.astroboy,
+                                                                child: Icon(
+                                                                  Icons.check,
+                                                                  color:
+                                                                      YeKe.glow,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold,
+                                                                  size: 16,
+                                                                ),
+                                                              ),
+                                                            ],
                                                           ),
-                                                      child: TextButton(
-                                                        onPressed: () async {
-                                                          await showLinkAccountModal(
-                                                            context,
-                                                            behindBottomBar: true,
-                                                          );
-                                                          _load();
-                                                        },
-                                                        style: TextButton.styleFrom(
-                                                          visualDensity:
-                                                              VisualDensity
-                                                                  .compact,
-                                                          tapTargetSize:
-                                                              MaterialTapTargetSize
-                                                                  .shrinkWrap,
-                                                          alignment: Alignment
-                                                              .centerLeft,
-                                                          minimumSize:
-                                                              Size.zero,
-                                                          padding:
-                                                              EdgeInsets.zero,
-                                                        ),
-                                                        child: Text(
-                                                          'Link Account',
-                                                          style: TextStyle(
-                                                            fontFamily:
-                                                                'Faculty',
-                                                            fontSize: 14,
-                                                            fontWeight:
-                                                                FontWeight.w800,
-                                                            color: YeKe.white,
-                                                            letterSpacing: 1.1,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  Container(
-                                                    color: YeKe.stand
-                                                        .withValues(
-                                                          alpha: 0.85,
-                                                        ),
-                                                    child: Padding(
-                                                      padding:
-                                                          EdgeInsetsGeometry.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 2,
-                                                          ),
-                                                      child: Text(
-                                                        'preserve your YeKe data',
-                                                        style: TextStyle(
-                                                          fontFamily: 'Faculty',
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color: YeKe.bg1,
-                                                        ),
-                                                      ),
-                                                    ),
+                                                        );
+                                                      } else {
+                                                        return Column(
+                                                          children: [
+                                                            Container(
+                                                              color: YeKe
+                                                                  .pancham
+                                                                  .withValues(
+                                                                    alpha: 0.8,
+                                                                  ),
+                                                              child: Padding(
+                                                                padding:
+                                                                    EdgeInsetsGeometry.symmetric(
+                                                                      horizontal:
+                                                                          6,
+                                                                      vertical:
+                                                                          2,
+                                                                    ),
+                                                                child: TextButton(
+                                                                  onPressed: () {
+                                                                    showLinkAccountModal(
+                                                                      context,
+                                                                      behindBottomBar:
+                                                                          true,
+                                                                    );
+                                                                  },
+                                                                  style: TextButton.styleFrom(
+                                                                    visualDensity:
+                                                                        VisualDensity
+                                                                            .compact,
+                                                                    tapTargetSize:
+                                                                        MaterialTapTargetSize
+                                                                            .shrinkWrap,
+                                                                    alignment:
+                                                                        Alignment
+                                                                            .centerLeft,
+                                                                    minimumSize:
+                                                                        Size.zero,
+                                                                    padding:
+                                                                        EdgeInsets
+                                                                            .zero,
+                                                                  ),
+
+                                                                  child: Text(
+                                                                    'Link Account',
+                                                                    style: TextStyle(
+                                                                      fontFamily:
+                                                                          'Faculty',
+                                                                      fontSize:
+                                                                          14,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w800,
+                                                                      color: YeKe
+                                                                          .white,
+                                                                      letterSpacing:
+                                                                          1.1,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ),
+
+                                                            Container(
+                                                              color: YeKe.stand
+                                                                  .withValues(
+                                                                    alpha: 0.85,
+                                                                  ),
+                                                              child: Padding(
+                                                                padding:
+                                                                    EdgeInsetsGeometry.symmetric(
+                                                                      horizontal:
+                                                                          6,
+                                                                      vertical:
+                                                                          2,
+                                                                    ),
+                                                                child: Text(
+                                                                  'preserve your YeKe data',
+                                                                  style: TextStyle(
+                                                                    fontFamily:
+                                                                        'Faculty',
+                                                                    fontSize:
+                                                                        12,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w800,
+                                                                    color: YeKe
+                                                                        .bg1,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        );
+                                                      }
+                                                    },
                                                   ),
                                                 ],
                                               ),

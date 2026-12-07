@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:byakugan/services/geo.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../models/agency.dart';
 import '../models/grievance.dart';
@@ -23,18 +22,88 @@ import '../widgets/grievance_card.dart';
 import '../widgets/link_account_modal.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, required this.onOpenProfile});
+
+  final VoidCallback onOpenProfile;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-bool _bm = false;
-
-String get _placeholder =>
-    _bm ? 'Adakah polis mengganggu anda ?' : 'Are the cops bothering you ?';
-
 class _ChatScreenState extends State<ChatScreen> {
+  GrievanceAgency? _rulingBody;
+  bool _loadingBody = false;
+  bool _inMalaysia = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AccountLinkState.refresh();
+    LocationState.permission.addListener(_onLocationChanged);
+    LocationState.deviceLocationOn.addListener(_onLocationChanged);
+    _loadRulingBody();
+  }
+
+  @override
+  void dispose() {
+    LocationState.permission.removeListener(_onLocationChanged);
+    LocationState.deviceLocationOn.removeListener(_onLocationChanged);
+    super.dispose();
+  }
+
+  void _onLocationChanged() {
+    final locOn = LocationState.granted && LocationState.deviceLocationOn.value;
+
+    if (!locOn) {
+      if ((_rulingBody != null || _inMalaysia) && mounted) {
+        setState(() {
+          _inMalaysia = false;
+          _rulingBody = null;
+        });
+      }
+      return;
+    }
+    if (_rulingBody == null) {
+      _loadRulingBody();
+    }
+  }
+
+  Future<void> _loadRulingBody() async {
+    if (_loadingBody) return;
+    _loadingBody = true;
+
+    try {
+      await LocationState.refresh();
+      if (!LocationState.granted || !LocationState.deviceLocationOn.value) {
+        return;
+      }
+
+      final pos = await Geolocator.getCurrentPosition();
+      final inMy = MyGeo.inMalaysia(pos.latitude, pos.longitude);
+
+      if (!inMy) {
+        if (mounted) {
+          setState(() {
+            _inMalaysia = false;
+            _rulingBody = null;
+          });
+        }
+        return;
+      }
+
+      final agency = await AgencyResolver.infer(pos.latitude, pos.longitude);
+      if (mounted && agency != null) {
+        setState(() {
+          _inMalaysia = true;
+          _rulingBody = agency;
+        });
+      }
+    } catch (_) {
+    } finally {
+      _loadingBody = false;
+    }
+  }
+
   void _showToast(
     String text, {
     String actionLabel = 'Dismiss',
@@ -69,8 +138,8 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!LocationState.granted || !LocationState.deviceLocationOn.value) {
       _showToast(
         'Enable location to submit a grievance.',
-        actionLabel: kIsWeb ? 'Dismiss' : 'Settings',
-        onAction: kIsWeb ? null : () => unawaited(openAppSettings()),
+        actionLabel: 'Profile',
+        onAction: widget.onOpenProfile,
       );
       return;
     }
@@ -204,20 +273,100 @@ class _ChatScreenState extends State<ChatScreen> {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              const YeKeBrain(width: 120),
-                              Transform.rotate(
-                                angle: 0.16,
-                                child: Image.asset(
-                                  'assets/images/chat-descriptor-pic.webp',
-                                  width: 80,
+                              Expanded(
+                                child: ValueListenableBuilder<String>(
+                                  valueListenable: AccountLinkState.handle,
+                                  builder: (_, handle, _) {
+                                    final hasHandle = handle.isNotEmpty;
+
+                                    if (!hasHandle) {
+                                      return const SizedBox.shrink();
+                                    }
+
+                                    return Padding(
+                                      padding: const EdgeInsets.only(
+                                        right: 12,
+                                        bottom: 4,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (hasHandle)
+                                            Text(
+                                              "@$handle",
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: YeKe.white.withValues(
+                                                  alpha: 0.7,
+                                                ),
+                                                fontFamily: 'Chelsea',
+                                                fontSize: 16,
+                                                letterSpacing: 0.7,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 ),
+                              ),
+                              Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      const YeKeBrain(width: 120),
+                                      Transform.rotate(
+                                        angle: 0.16,
+                                        child: Image.asset(
+                                          'assets/images/chat-descriptor-pic.webp',
+                                          width: 80,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
                               ),
                             ],
                           ),
+
+                          if (_rulingBody != null) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 0, right: 7),
+                                  child: _LivePulseDot(),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    _rulingBody!.label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: YeKe.white,
+                                      fontFamily: 'Chelsea',
+                                      fontSize: 14,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+
                           const SizedBox(height: 16),
-                          AskBar(hint: _placeholder, onSubmit: _ask),
+                          AskBar(
+                            hint: "Are the cops bothering you?",
+                            onSubmit: _ask,
+                          ),
                         ],
                       ),
                     ),
@@ -323,6 +472,77 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LivePulseDot extends StatefulWidget {
+  const _LivePulseDot({
+    this.size = 8,
+    this.color = YeKe.oddish, // or YeKe.oddish
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  State<_LivePulseDot> createState() => _LivePulseDotState();
+}
+
+class _LivePulseDotState extends State<_LivePulseDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 5),
+  )..repeat();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    return SizedBox(
+      width: s,
+      height: s,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          AnimatedBuilder(
+            animation: controller,
+            builder: (_, __) {
+              // 1s ping, 4s rest — same Interval pattern as _RangePulseLayer.
+              final t = const Interval(
+                0,
+                1000 / 5000,
+                curve: Curves.easeOut,
+              ).transform(controller.value);
+              if (t == 0 || t == 1) return const SizedBox.shrink();
+              return Transform.scale(
+                scale: 1 + t * 1.8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.color.withValues(alpha: 0.75 * (1 - t)),
+                  ),
+                  child: SizedBox(width: s, height: s),
+                ),
+              );
+            },
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.color,
+            ),
+            child: SizedBox(width: s, height: s),
           ),
         ],
       ),
