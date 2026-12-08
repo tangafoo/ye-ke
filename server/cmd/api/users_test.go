@@ -99,6 +99,9 @@ func TestAuthRoutesRejectMissingToken(t *testing.T) {
 		{"me", (*yekeServer).handleMe, http.MethodGet, "/me", ""},
 		{"link", (*yekeServer).handleLink, http.MethodPost, "/me/link-account", `{"handle":"abc","password":"secret1"}`},
 		{"logout", (*yekeServer).handleLogout, http.MethodPost, "/auth/logout", ""},
+		{"personal data get", (*yekeServer).handlePersonalDataGet, http.MethodGet, "/me/personal-data", ""},
+		{"personal data save", (*yekeServer).handlePersonalDataSave, http.MethodPost, "/me/personal-data", `{"full_name":"Aisha Rahman"}`},
+		{"personal data delete", (*yekeServer).handlePersonalDataDelete, http.MethodDelete, "/me/personal-data", ""},
 	}
 
 	for _, tc := range cases {

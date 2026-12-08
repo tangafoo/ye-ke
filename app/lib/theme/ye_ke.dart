@@ -31,4 +31,5 @@ class YeKe {
   static const sceptile = Color(0xFF5C6F2B);
   static const oddish = Color(0xFF9EB23B);
   static const mussandea = Color(0xFFF4538A);
+  static const red = Color(0xFFD0311E);
 }

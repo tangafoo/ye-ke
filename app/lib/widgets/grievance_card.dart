@@ -18,12 +18,16 @@ class GrievanceCard extends StatefulWidget {
     required this.title,
     required this.subjects,
     required this.backgroundAsset,
+    this.tiltDegrees = -10,
   });
 
   final String title;
   final List<GrievanceSubject> subjects;
   final ValueChanged<GrievanceSubject> onSelect;
   final String backgroundAsset;
+
+  /// Title tilt while the subject menu is open. Negative = counter-clockwise.
+  final double tiltDegrees;
 
   @override
   State<GrievanceCard> createState() => _GrievanceCardState();
@@ -36,6 +40,8 @@ class _GrievanceCardState extends State<GrievanceCard>
   final LayerLink _link = LayerLink();
   final GlobalKey _anchorKey = GlobalKey();
   OverlayEntry? _entry;
+  ModalRoute<dynamic>? _route;
+  Animation<double>? _routeAnimation;
 
   /// Whether the below-panel scroll arrow should show. Owned here (the arrow
   /// lives outside the panel's clip); the menu drives it from scroll state.
@@ -55,12 +61,33 @@ class _GrievanceCardState extends State<GrievanceCard>
 
   @override
   void dispose() {
+    _routeAnimation?.removeListener(_onRouteCovered);
     _entry?.remove();
     _entry = null;
     _arrow.dispose();
     _curve.dispose();
     _ctl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route == _route) return;
+    _routeAnimation?.removeListener(_onRouteCovered);
+    _route = route;
+    _routeAnimation = route?.secondaryAnimation;
+    _routeAnimation?.addListener(_onRouteCovered);
+  }
+
+  /// A pushed route (the report form) covers this card, but the card stays
+  /// mounted under it — so its overlay menu would otherwise float on top of
+  /// the new screen. Close it as soon as the covering transition starts.
+  void _onRouteCovered() {
+    if ((_routeAnimation?.value ?? 0) > 0 && _entry != null) {
+      _close();
+    }
   }
 
   Future<void> _close() {
@@ -205,28 +232,31 @@ class _GrievanceCardState extends State<GrievanceCard>
         child: GestureDetector(
           onTapDown: (d) => _tap = d.localPosition,
           onTap: _open,
-          child: Container(
-            key: _anchorKey,
-            // A4 paper, square corners.
-            decoration: BoxDecoration(
-              image: widget.backgroundAsset == null
-                  ? null
-                  : DecorationImage(
-                      image: AssetImage(widget.backgroundAsset),
-                      fit: BoxFit.cover,
-                    ),
+          child: RotationTransition(
+            turns: _curve.drive(
+              Tween<double>(begin: 0.0, end: widget.tiltDegrees / 360),
             ),
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                widget.title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: YeKe.dusky,
-                  letterSpacing: 2,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  fontFamily: 'Chelsea',
+            child: Container(
+              key: _anchorKey,
+              // A4 paper, square corners.
+              decoration: BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage(widget.backgroundAsset),
+                  fit: BoxFit.cover,
+                ),
+              ),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 24, 16, 16),
+                child: Text(
+                  widget.title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: YeKe.dusky,
+                    letterSpacing: 2,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'Chelsea',
+                  ),
                 ),
               ),
             ),

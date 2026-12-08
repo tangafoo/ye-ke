@@ -40,7 +40,7 @@ class _SignOutConfirmationCardState extends State<_SignOutConfirmationCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Confirm?',
+          'Confirm ?',
           style: TextStyle(
             color: YeKe.night,
             fontFamily: 'Chelsea',

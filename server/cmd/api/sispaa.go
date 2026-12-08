@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,11 +26,27 @@ type sispaaEntry struct {
 	exp time.Time
 }
 
+// grievanceStats counts each stage of the real submission pipeline. Process
+// local: reset on restart, so treat the metrics endpoint as a live gauge.
+type grievanceStats struct {
+	begin             atomic.Int64
+	finish            atomic.Int64
+	ticketParsed      atomic.Int64
+	ticketParseFailed atomic.Int64
+	ledgerSaved       atomic.Int64
+	ledgerFailed      atomic.Int64
+}
+
 type sispaaGate struct {
 	mu       sync.Mutex
 	live     map[string]*sispaaEntry
 	otp      map[string]int
 	outdated map[string]bool
+
+	// Double-tap guard: one begin per user in flight, plus a short cooldown
+	// after a successful OTP request.
+	inFlight  map[string]bool
+	lastBegin map[string]time.Time
 }
 
 const sispaaDailyCap = 5
@@ -61,6 +78,13 @@ func (g *sispaaGate) sweepExpiredSessions(now time.Time) {
 			delete(g.live, id)
 		}
 	}
+	// The begin cooldown only matters for seconds; drop stale entries so the
+	// map doesn't grow with every user who ever filed.
+	for uid, t := range g.lastBegin {
+		if now.Sub(t) > time.Hour {
+			delete(g.lastBegin, uid)
+		}
+	}
 }
 
 func newSessionID() (string, error) {
@@ -87,6 +111,8 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 	}
 	now := time.Now()
 	day := uid + "|" + now.Format("02-01-2006")
+	s.grievanceStats.begin.Add(1)
+	log.Printf("[grievance] stage=begin user=%s", uid)
 
 	s.sispaaGate.mu.Lock()
 
@@ -94,6 +120,11 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 
 	capped := s.sispaaGate.otp[day] >= sispaaDailyCap
 	down := s.sispaaGate.outdated[sispaaBase()]
+	throttled := s.sispaaGate.inFlight[uid] ||
+		now.Sub(s.sispaaGate.lastBegin[uid]) < 20*time.Second
+	if !capped && !down && !throttled {
+		s.sispaaGate.inFlight[uid] = true
+	}
 
 	s.sispaaGate.mu.Unlock()
 
@@ -106,6 +137,23 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 		http.Error(w, "The main man is down. Yeke cannot send messages to GS", http.StatusServiceUnavailable)
 		return
 	}
+
+	if throttled {
+		http.Error(w, "OTP already requested. Wait a moment, then try again.", http.StatusTooManyRequests)
+		return
+	}
+
+	// Clear the in-flight guard on every failure path; it is set to begun only
+	// once the OTP request succeeds.
+	begun := false
+	defer func() {
+		if begun {
+			return
+		}
+		s.sispaaGate.mu.Lock()
+		delete(s.sispaaGate.inFlight, uid)
+		s.sispaaGate.mu.Unlock()
+	}()
 
 	count, err := s.store.CountGrievancesToday(r.Context(), uid)
 	if err != nil {
@@ -131,11 +179,26 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 		sub.Location = "Suria KLCC, Kuala Lumpur"
 	}
 
+	otpStarted := time.Now()
+	log.Printf(
+		"[grievance] begin: requesting OTP (mobile_present=%t email_present=%t)",
+		strings.TrimSpace(sub.Mobile) != "",
+		strings.TrimSpace(sub.Email) != "",
+	)
 	sess, err := s.sispaa.Begin(r.Context(), sub)
 	if err != nil {
+		log.Printf(
+			"[grievance] stage=otp_request_failed class=%s elapsed_ms=%d",
+			sispaaErrorClass(err),
+			time.Since(otpStarted).Milliseconds(),
+		)
 		s.sispaaFail(w, err)
 		return
 	}
+	log.Printf(
+		"[grievance] stage=otp_requested elapsed_ms=%d",
+		time.Since(otpStarted).Milliseconds(),
+	)
 	id, err := newSessionID()
 	if err != nil {
 		http.Error(w, "[sispaa] failed creating session ID for action form submit.", http.StatusInternalServerError)
@@ -150,8 +213,11 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 		exp: now.Add(6 * time.Minute),
 	}
 	s.sispaaGate.otp[day]++
+	delete(s.sispaaGate.inFlight, uid)
+	s.sispaaGate.lastBegin[uid] = now
 
 	s.sispaaGate.mu.Unlock()
+	begun = true
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"session_id": id})
@@ -172,14 +238,14 @@ func (s *yekeServer) handleGrievanceFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	s.grievanceStats.finish.Add(1)
+	log.Printf("[grievance] stage=finish user=%s", uid)
+
 	now := time.Now()
 	s.sispaaGate.mu.Lock()
 	s.sispaaGate.sweepExpiredSessions(now)
 
 	e, ok := s.sispaaGate.live[req.SessionID]
-	if ok {
-		delete(s.sispaaGate.live, req.SessionID)
-	}
 	s.sispaaGate.mu.Unlock()
 
 	if !ok || now.After(e.exp) {
@@ -191,11 +257,34 @@ func (s *yekeServer) handleGrievanceFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	finishStarted := time.Now()
 	tk, err := s.sispaa.Finish(r.Context(), e.s, req.Code)
 	if err != nil {
+		if errors.Is(err, sispaa.ErrNoTicket) || errors.Is(err, sispaa.ErrValidation) {
+			s.grievanceStats.ticketParseFailed.Add(1)
+		}
+		// Keep the session on a wrong/expired OTP so the user can retry
+		// without requesting a new OTP and burning the daily cap.
+		log.Printf(
+			"[grievance] stage=finish_failed class=%s elapsed_ms=%d",
+			sispaaErrorClass(err),
+			time.Since(finishStarted).Milliseconds(),
+		)
 		s.sispaaFail(w, err)
 		return
 	}
+
+	// Only a verified, submitted ticket consumes the session.
+	s.sispaaGate.mu.Lock()
+	delete(s.sispaaGate.live, req.SessionID)
+	s.sispaaGate.mu.Unlock()
+
+	s.grievanceStats.ticketParsed.Add(1)
+	log.Printf(
+		"[grievance] stage=finish_ok ticket=%s elapsed_ms=%d",
+		tk.ID,
+		time.Since(finishStarted).Milliseconds(),
+	)
 
 	sub := e.s.Submission()
 	lat, lng := sispaa.ParseLatLng(sub.LatLng)
@@ -204,16 +293,55 @@ func (s *yekeServer) handleGrievanceFinish(w http.ResponseWriter, r *http.Reques
 		TicketID:  tk.ID,
 		Host:      sispaaBase(),
 		Subject:   sub.Subject,
+		Detail:    sub.Detail,
+		CpTyp:     sub.Type,
+		Target:    sub.TargetID,
 		Municipal: sub.Municipal,
 		Location:  sub.Location,
 		Lat:       lat,
 		Lng:       lng,
 	}); err != nil {
-		log.Printf("[sispaa] ticket %s issued but ledger write failed: %v", tk.ID, err)
+		s.grievanceStats.ledgerFailed.Add(1)
+		log.Printf("[grievance] stage=ledger_failed ticket=%s user=%s err=%v", tk.ID, uid, err)
+	} else {
+		s.grievanceStats.ledgerSaved.Add(1)
+		log.Printf("[grievance] stage=ledger_saved ticket=%s user=%s", tk.ID, uid)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"ticket_id": tk.ID})
+}
+
+func sispaaErrorClass(err error) string {
+	switch {
+	case errors.Is(err, sispaa.ErrOTP):
+		return "otp_rejected"
+	case errors.Is(err, sispaa.ErrValidation):
+		return "form_validation"
+	case errors.Is(err, sispaa.ErrCapped):
+		return "daily_cap"
+	case errors.Is(err, sispaa.ErrHostCaptcha):
+		return "captcha"
+	case errors.Is(err, sispaa.ErrShape):
+		return "site_shape"
+	case errors.Is(err, sispaa.ErrNoTicket):
+		return "no_ticket"
+	default:
+		return "upstream"
+	}
+}
+
+func (s *yekeServer) handleGrievanceMetrics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]int64{
+		"begin":               s.grievanceStats.begin.Load(),
+		"finish":              s.grievanceStats.finish.Load(),
+		"otp_verified":        sispaa.OTPVerifiedCount(),
+		"ticket_parsed":       s.grievanceStats.ticketParsed.Load(),
+		"ticket_parse_failed": s.grievanceStats.ticketParseFailed.Load(),
+		"ledger_saved":        s.grievanceStats.ledgerSaved.Load(),
+		"ledger_failed":       s.grievanceStats.ledgerFailed.Load(),
+	})
 }
 
 func (s *yekeServer) sispaaFail(w http.ResponseWriter, err error) {
@@ -233,7 +361,6 @@ func (s *yekeServer) sispaaFail(w http.ResponseWriter, err error) {
 
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 	case errors.Is(err, sispaa.ErrNoTicket):
-		log.Print(err.Error())
 		http.Error(w, "no ticket marker in response; check SPAB for your ID Tiket", http.StatusBadGateway)
 	default:
 		http.Error(w, err.Error(), http.StatusBadGateway)

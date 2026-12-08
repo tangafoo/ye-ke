@@ -5,15 +5,26 @@ import 'package:http/http.dart' as http;
 /// The saved complainant identity block (grievance pre-fill). Null field = not
 /// saved. PII: only ever fetched from the own-scoped `/me/personal-data`.
 class PersonalData {
-  const PersonalData({this.ic, this.passportNo, this.phone, this.email});
+  const PersonalData({
+    this.fullName,
+    this.ic,
+    this.passportNo,
+    this.phone,
+    this.email,
+  });
 
+  final String? fullName;
   final String? ic;
   final String? passportNo;
   final String? phone;
   final String? email;
 
   bool get hasAny =>
-      ic != null || passportNo != null || phone != null || email != null;
+      fullName != null ||
+      ic != null ||
+      passportNo != null ||
+      phone != null ||
+      email != null;
 
   /// The doc type + number to pre-fill, derived from whichever id is saved.
   ({String docTyp, String docNo}) get doc {
@@ -25,6 +36,7 @@ class PersonalData {
   }
 
   static PersonalData fromJson(Map<String, dynamic> j) => PersonalData(
+    fullName: j['full_name'] as String?,
     ic: j['ic'] as String?,
     passportNo: j['passport_no'] as String?,
     phone: j['phone'] as String?,
@@ -66,6 +78,7 @@ class PersonalDataClient {
               'Content-Type': 'application/json',
             },
             body: jsonEncode({
+              'full_name': p.fullName ?? '',
               'ic': p.ic ?? '',
               'passport_no': p.passportNo ?? '',
               'phone': p.phone ?? '',

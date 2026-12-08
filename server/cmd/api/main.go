@@ -69,17 +69,18 @@ func hitToCitation(h store.Hit, related bool) citation {
 }
 
 type yekeServer struct {
-	voyage     *voyage.Client
-	store      *store.Store
-	anthropic  *ykanthropic.Client
-	scribe     *scribe.Client
-	tiktok     *tiktok.Client
-	sispaa     *sispaa.Client
-	sispaaGate *sispaaGate
-	osm        *osm.Client
-	news       *news.Client
-	mapillary  *mapillary.Client // nil when MAPILLARY_TOKEN isn't set
-	blob       *blob.Store       // nil when R2 isn't configured: no photos are fetched or hosted
+	voyage         *voyage.Client
+	store          *store.Store
+	anthropic      *ykanthropic.Client
+	scribe         *scribe.Client
+	tiktok         *tiktok.Client
+	sispaa         *sispaa.Client
+	sispaaGate     *sispaaGate
+	grievanceStats grievanceStats
+	osm            *osm.Client
+	news           *news.Client
+	mapillary      *mapillary.Client // nil when MAPILLARY_TOKEN isn't set
+	blob           *blob.Store       // nil when R2 isn't configured: no photos are fetched or hosted
 
 	enriching atomic.Bool // the background article enricher is running
 }
@@ -167,9 +168,12 @@ func main() {
 		tiktok:    tiktok.New(apifyToken),
 		sispaa:    sispaa.New(sispaaBase()),
 		sispaaGate: &sispaaGate{
-			live:     map[string]*sispaaEntry{},
-			otp:      map[string]int{},
-			outdated: map[string]bool{}},
+			live:      map[string]*sispaaEntry{},
+			otp:       map[string]int{},
+			outdated:  map[string]bool{},
+			inFlight:  map[string]bool{},
+			lastBegin: map[string]time.Time{},
+		},
 		osm:       osm.New(),
 		news:      news.New(news.MjolnirSettings{}),
 		mapillary: mapillary.New(os.Getenv("MAPILLARY_TOKEN")),
@@ -208,6 +212,7 @@ func main() {
 	mux.HandleFunc("POST /grievance/begin", srv.handleGrievanceBegin)
 	mux.HandleFunc("POST /grievance/finish", srv.handleGrievanceFinish)
 	mux.HandleFunc("POST /grievance/photos", srv.handleGrievancePhoto)
+	mux.HandleFunc("GET /metrics/grievance", srv.handleGrievanceMetrics)
 
 	// Personal data (PII) — own-scoped only; see personal_data.go.
 	mux.HandleFunc("GET /me/personal-data", srv.handlePersonalDataGet)

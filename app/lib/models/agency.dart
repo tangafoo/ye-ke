@@ -416,7 +416,8 @@ class AgencyResolver {
     AgencyRole.rac: 'Railway Assets Corporation (RAC)',
     AgencyRole.motLand: 'Ministry of Transport — Land Transport Division',
     AgencyRole.jpj: 'Road Transport Department (JPJ)',
-    AgencyRole.bkkm: 'Ministry of Health — Food Safety and Quality Programme (BKKM)',
+    AgencyRole.bkkm:
+        'Ministry of Health — Food Safety and Quality Programme (BKKM)',
     AgencyRole.jkn: 'State Health Department (JKN)',
     AgencyRole.moe: 'Ministry of Education',
     AgencyRole.pos: 'Pos Malaysia',
@@ -425,7 +426,7 @@ class AgencyResolver {
     AgencyRole.jim: 'Immigration Department of Malaysia (JIM)',
     AgencyRole.pdt: 'District and Land Office (PDT)',
     AgencyRole.stateSuk: 'State Secretariat Office (SUK)',
-    AgencyRole.prasarana: 'Prasarana Malaysia Berhad',
+    AgencyRole.prasarana: 'Rapid KL / Bus Berhad',
   };
 
   /// Bodies we resolve to the user's state branch — the English name carries it.
@@ -464,15 +465,18 @@ class AgencyResolver {
 
   static String _titleCase(String s) {
     final shouty = s.toUpperCase() == s;
-    return s.split(RegExp(r'\s+')).map((w) {
-      if (w.isEmpty) return w;
-      final lower = w.toLowerCase();
-      if (_connectors.contains(lower)) return lower;
-      final cap = '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}';
-      if (shouty) return w.startsWith('(') ? w : cap;
-      final isLower = w == lower;
-      return isLower ? cap : w; // acronyms & already-cased words stay
-    }).join(' ');
+    return s
+        .split(RegExp(r'\s+'))
+        .map((w) {
+          if (w.isEmpty) return w;
+          final lower = w.toLowerCase();
+          if (_connectors.contains(lower)) return lower;
+          final cap = '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}';
+          if (shouty) return w.startsWith('(') ? w : cap;
+          final isLower = w == lower;
+          return isLower ? cap : w; // acronyms & already-cased words stay
+        })
+        .join(' ');
   }
 
   /// "Majlis Bandaraya Petaling Jaya" → "Petaling Jaya City Council".
@@ -504,7 +508,10 @@ class AgencyResolver {
       return _titleCase(s);
     }
     final place = s.replaceFirst(
-      RegExp(r'^Pejabat(-Pejabat)?\s+Daerah\s+(dan|Dan)\s+Tanah\s+', caseSensitive: false),
+      RegExp(
+        r'^Pejabat(-Pejabat)?\s+Daerah\s+(dan|Dan)\s+Tanah\s+',
+        caseSensitive: false,
+      ),
       '',
     );
     return 'District and Land Office (PDT) — $place';

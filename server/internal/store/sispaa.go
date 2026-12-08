@@ -10,6 +10,9 @@ type Grievance struct {
 	TicketID  string
 	Host      string
 	Subject   string
+	Detail    string
+	CpTyp     string
+	Target    string
 	Municipal string
 	Location  string
 	Lat       *float64 // nil = no pin, inserts NULL
@@ -19,11 +22,12 @@ type Grievance struct {
 func (s *Store) LogGrievance(ctx context.Context, g Grievance) error {
 	_, err := s.pool.Exec(ctx, `
 	INSERT INTO grievances (user_id, 
-	ticket_id, host, subject, municipal, 
+	ticket_id, host, subject, detail, cp_typ, target, municipal, 
 	location, lat, lng) 
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	ON CONFLICT (user_id, ticket_id) DO NOTHING;`,
-		g.UserID, g.TicketID, g.Host, g.Subject, g.Municipal, g.Location, g.Lat, g.Lng)
+		g.UserID, g.TicketID, g.Host, g.Subject, g.Detail, g.CpTyp, g.Target,
+		g.Municipal, g.Location, g.Lat, g.Lng)
 	if err != nil {
 		return fmt.Errorf("[DB grievances] log: %w", err)
 	}

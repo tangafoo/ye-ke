@@ -24,6 +24,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/avatar_client.dart';
 import '../api/personal_data_client.dart';
 import '../widgets/anchored_dropdown.dart';
+import '../widgets/del_account_modal.dart';
+import '../widgets/personal_data_chip.dart';
 import '../widgets/personal_data_overlay.dart';
 import '../config.dart';
 import '../services/avatar_state.dart';
@@ -455,6 +457,11 @@ class _ProfileScreenState extends State<ProfileScreen>
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
+  }
+
+  Future<void> _deleteAccount() async {
+    // Backend account deletion isn't wired yet; keep the action honest.
+    YekeToast.show('Account deletion is not available yet.');
   }
 
   Future<void> _openPersonalData() async {
@@ -1071,7 +1078,541 @@ class _ProfileScreenState extends State<ProfileScreen>
                                             ],
                                           ),
 
-                                          const SizedBox(height: 16),
+                                          if (_pd != null && _pd!.hasAny) ...[
+                                            const SizedBox(height: 14),
+                                            Wrap(
+                                              alignment:
+                                                  WrapAlignment.spaceBetween,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              spacing: 12,
+                                              runSpacing: 8,
+                                              children: [
+                                                Container(
+                                                  color: YeKe.pancham
+                                                      .withValues(alpha: 0.7),
+                                                  child: const Padding(
+                                                    padding:
+                                                        EdgeInsetsGeometry.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    child: Text(
+                                                      'Personal data',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Faculty',
+                                                        fontSize: 14,
+                                                        color: YeKe.white,
+                                                        letterSpacing: 1.1,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                GestureDetector(
+                                                  onTap: _openPersonalData,
+                                                  child: const PersonalDataChip(
+                                                    width: 56,
+                                                    height: 36,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                          const SizedBox(height: 14),
+                                          Wrap(
+                                            alignment:
+                                                WrapAlignment.spaceBetween,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            spacing: 12,
+                                            runSpacing: 8,
+                                            children: [
+                                              Container(
+                                                color: YeKe.pancham.withValues(
+                                                  alpha: 0.9,
+                                                ),
+                                                child: const Padding(
+                                                  padding:
+                                                      EdgeInsetsGeometry.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Text(
+                                                    'Quick Action',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Faculty',
+                                                      fontSize: 14,
+                                                      color: YeKe.white,
+                                                      letterSpacing: 1.1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              HoverTooltip(
+                                                title: QuickActionsCopy
+                                                    .items[_quickActionIndex]
+                                                    .title,
+                                                subtitle: QuickActionsCopy
+                                                    .items[_quickActionIndex]
+                                                    .subtitle,
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  child: BackdropFilter(
+                                                    filter: YeKeFilters.blurMd,
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        color: YeKe.bg1
+                                                            .withValues(
+                                                              alpha: 0.2,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              40,
+                                                            ),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          IconButton(
+                                                            onPressed: () =>
+                                                                _cycleQuickAction(
+                                                                  -1,
+                                                                ),
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            constraints:
+                                                                const BoxConstraints(),
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .chevron_left,
+                                                              color: YeKe.cream,
+                                                              size: 28,
+                                                            ),
+                                                          ),
+                                                          AnimatedSwitcher(
+                                                            duration:
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      300,
+                                                                ),
+                                                            transitionBuilder:
+                                                                (
+                                                                  child,
+                                                                  animation,
+                                                                ) => ScaleTransition(
+                                                                  scale:
+                                                                      animation,
+                                                                  child: FadeTransition(
+                                                                    opacity:
+                                                                        animation,
+                                                                    child:
+                                                                        child,
+                                                                  ),
+                                                                ),
+                                                            child: Image.asset(
+                                                              key: ValueKey(
+                                                                _quickActionIndex,
+                                                              ),
+                                                              QuickActionService
+                                                                  .items[_quickActionIndex]
+                                                                  .asset,
+                                                              width: 42,
+                                                              height: 42,
+                                                              fit: BoxFit
+                                                                  .contain,
+                                                            ),
+                                                          ),
+                                                          IconButton(
+                                                            onPressed: () =>
+                                                                _cycleQuickAction(
+                                                                  1,
+                                                                ),
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            constraints:
+                                                                const BoxConstraints(),
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .chevron_right,
+                                                              color: YeKe.cream,
+                                                              size: 28,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Wrap(
+                                            alignment:
+                                                WrapAlignment.spaceBetween,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            spacing: 12,
+                                            runSpacing: 8,
+                                            children: [
+                                              Container(
+                                                color: YeKe.pancham.withValues(
+                                                  alpha: 0.9,
+                                                ),
+                                                child: const Padding(
+                                                  padding:
+                                                      EdgeInsetsGeometry.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Text(
+                                                    'Location',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Faculty',
+                                                      fontSize: 14,
+
+                                                      color: YeKe.white,
+                                                      letterSpacing: 1.1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              ListenableBuilder(
+                                                listenable: Listenable.merge([
+                                                  LocationState.permission,
+                                                  LocationState
+                                                      .deviceLocationOn,
+                                                  LocationState.accuracy,
+                                                ]),
+                                                builder: (context, _) {
+                                                  final permission =
+                                                      LocationState
+                                                          .permission
+                                                          .value;
+                                                  final locationShared =
+                                                      LocationState
+                                                          .deviceLocationOn
+                                                          .value;
+                                                  final accuracy = LocationState
+                                                      .accuracy
+                                                      .value;
+
+                                                  return Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      GestureDetector(
+                                                        onTap:
+                                                            LocationState.isGranted(
+                                                                  permission,
+                                                                ) &&
+                                                                !locationShared
+                                                            ? () async {
+                                                                try {
+                                                                  await Geolocator.openLocationSettings();
+                                                                } catch (e) {
+                                                                  debugPrint(
+                                                                    'openLocationSettings failed: $e',
+                                                                  );
+                                                                }
+                                                              }
+                                                            : null,
+                                                        child: Container(
+                                                          color: YeKe.bg1,
+                                                          child: Padding(
+                                                            padding:
+                                                                EdgeInsetsGeometry.symmetric(
+                                                                  horizontal:
+                                                                      12,
+                                                                  vertical: 2,
+                                                                ),
+                                                            child: Text(
+                                                              _locLabel(
+                                                                permission,
+                                                                locationShared,
+                                                                accuracy,
+                                                              ),
+                                                              style: TextStyle(
+                                                                fontFamily:
+                                                                    'Faculty',
+                                                                fontSize: 14,
+                                                                color:
+                                                                    YeKe.white,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Switch(
+                                                        value:
+                                                            LocationState.isGranted(
+                                                              permission,
+                                                            ),
+                                                        onChanged: _locBusy
+                                                            ? null
+                                                            : _toggleLocation,
+                                                        activeThumbColor:
+                                                            YeKe.cream,
+                                                        activeTrackColor:
+                                                            YeKe.astroboy,
+                                                        inactiveThumbColor:
+                                                            YeKe.cream,
+                                                        inactiveTrackColor:
+                                                            YeKe.pancham,
+                                                        trackOutlineColor:
+                                                            const WidgetStatePropertyAll(
+                                                              Colors
+                                                                  .transparent,
+                                                            ),
+                                                        materialTapTargetSize:
+                                                            MaterialTapTargetSize
+                                                                .shrinkWrap,
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Wrap(
+                                            alignment:
+                                                WrapAlignment.spaceBetween,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            spacing: 12,
+                                            runSpacing: 8,
+                                            children: [
+                                              Container(
+                                                color: YeKe.pancham.withValues(
+                                                  alpha: 0.9,
+                                                ),
+                                                child: const Padding(
+                                                  padding:
+                                                      EdgeInsetsGeometry.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Text(
+                                                    'Notifications',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Faculty',
+                                                      fontSize: 14,
+                                                      color: YeKe.white,
+                                                      letterSpacing: 1.1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              ListenableBuilder(
+                                                listenable:
+                                                    NotificationState.status,
+                                                builder: (context, _) {
+                                                  final s = NotificationState
+                                                      .status
+                                                      .value;
+
+                                                  return Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Container(
+                                                        color: YeKe.bg1,
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 12,
+                                                                vertical: 2,
+                                                              ),
+                                                          child: Text(
+                                                            _notifLabel(s),
+                                                            style:
+                                                                const TextStyle(
+                                                                  fontFamily:
+                                                                      'Faculty',
+                                                                  fontSize: 14,
+                                                                  color: YeKe
+                                                                      .white,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Switch(
+                                                        value:
+                                                            NotificationState.isGranted(
+                                                              s,
+                                                            ),
+                                                        onChanged: _notifBusy
+                                                            ? null
+                                                            : _toggleNotifications,
+                                                        activeThumbColor:
+                                                            YeKe.cream,
+                                                        activeTrackColor:
+                                                            YeKe.paint,
+                                                        inactiveThumbColor:
+                                                            YeKe.cream,
+                                                        inactiveTrackColor:
+                                                            YeKe.pancham,
+                                                        trackOutlineColor:
+                                                            const WidgetStatePropertyAll(
+                                                              Colors
+                                                                  .transparent,
+                                                            ),
+                                                        materialTapTargetSize:
+                                                            MaterialTapTargetSize
+                                                                .shrinkWrap,
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Wrap(
+                                            alignment:
+                                                WrapAlignment.spaceBetween,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            spacing: 12,
+                                            runSpacing: 12,
+                                            children: [
+                                              Container(
+                                                color: YeKe.pancham.withValues(
+                                                  alpha: 0.9,
+                                                ),
+                                                child: const Padding(
+                                                  padding:
+                                                      EdgeInsetsGeometry.fromLTRB(
+                                                        3,
+                                                        2,
+                                                        1,
+                                                        2,
+                                                      ),
+                                                  child: Text(
+                                                    'Change wallpaper',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Faculty',
+                                                      fontSize: 14,
+                                                      color: YeKe.white,
+                                                      letterSpacing: 1.1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              HoverTooltip(
+                                                title: wallpapers[index].name,
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  child: BackdropFilter(
+                                                    filter: YeKeFilters.blurMd,
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        color: YeKe.bg1
+                                                            .withValues(
+                                                              alpha: 0.2,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              40,
+                                                            ),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          IconButton(
+                                                            onPressed: () =>
+                                                                _cycleWallpaper(
+                                                                  -1,
+                                                                ),
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            constraints:
+                                                                const BoxConstraints(),
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .chevron_left,
+                                                              color: YeKe.cream,
+                                                              size: 28,
+                                                            ),
+                                                          ),
+                                                          AnimatedSwitcher(
+                                                            duration:
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      300,
+                                                                ),
+                                                            transitionBuilder:
+                                                                (
+                                                                  child,
+                                                                  animation,
+                                                                ) => ScaleTransition(
+                                                                  scale:
+                                                                      animation,
+                                                                  child: FadeTransition(
+                                                                    opacity:
+                                                                        animation,
+                                                                    child:
+                                                                        child,
+                                                                  ),
+                                                                ),
+                                                            child: ClipOval(
+                                                              key: ValueKey(
+                                                                index,
+                                                              ),
+                                                              child: Image.asset(
+                                                                wallpapers[index]
+                                                                    .asset,
+                                                                width: 30,
+                                                                height: 30,
+                                                                fit: BoxFit
+                                                                    .cover,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          IconButton(
+                                                            onPressed: () =>
+                                                                _cycleWallpaper(
+                                                                  1,
+                                                                ),
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            constraints:
+                                                                const BoxConstraints(),
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .chevron_right,
+                                                              color: YeKe.cream,
+                                                              size: 28,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
                                           Wrap(
                                             alignment:
                                                 WrapAlignment.spaceBetween,
@@ -1084,6 +1625,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
                                                 children: [
+                                                  const SizedBox(height: 8),
                                                   ValueListenableBuilder<bool?>(
                                                     valueListenable:
                                                         AccountLinkState.linked,
@@ -1108,7 +1650,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                     .pancham
                                                                     .withValues(
                                                                       alpha:
-                                                                          0.8,
+                                                                          0.9,
                                                                     ),
                                                                 child: Padding(
                                                                   padding:
@@ -1155,18 +1697,31 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                   ),
                                                                 ),
                                                               ),
-                                                              const CircleAvatar(
-                                                                radius: 12,
-                                                                backgroundColor:
-                                                                    YeKe.astroboy,
-                                                                child: Icon(
-                                                                  Icons.check,
-                                                                  color:
-                                                                      YeKe.glow,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .bold,
-                                                                  size: 16,
+                                                              Transform.rotate(
+                                                                angle:
+                                                                    0.7853981633974483,
+                                                                child: Container(
+                                                                  width: 20,
+                                                                  height: 20,
+                                                                  decoration: BoxDecoration(
+                                                                    color: YeKe
+                                                                        .astroboy,
+                                                                    borderRadius:
+                                                                        BorderRadius.circular(
+                                                                          3,
+                                                                        ),
+                                                                  ),
+                                                                  child: Transform.rotate(
+                                                                    angle:
+                                                                        -0.7853981633974483,
+                                                                    child: const Icon(
+                                                                      Icons
+                                                                          .check,
+                                                                      color: YeKe
+                                                                          .bg1,
+                                                                      size: 14,
+                                                                    ),
+                                                                  ),
                                                                 ),
                                                               ),
                                                             ],
@@ -1337,557 +1892,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                                               ),
                                             ],
                                           ),
-                                          if (_pd != null && _pd!.hasAny) ...[
-                                            const SizedBox(height: 14),
-                                            Wrap(
-                                              alignment:
-                                                  WrapAlignment.spaceBetween,
-                                              crossAxisAlignment:
-                                                  WrapCrossAlignment.center,
-                                              spacing: 12,
-                                              runSpacing: 8,
-                                              children: [
-                                                Container(
-                                                  color: YeKe.pancham
-                                                      .withValues(alpha: 0.7),
-                                                  child: const Padding(
-                                                    padding:
-                                                        EdgeInsetsGeometry.symmetric(
-                                                          horizontal: 6,
-                                                          vertical: 2,
-                                                        ),
-                                                    child: Text(
-                                                      'Personal data',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Faculty',
-                                                        fontSize: 14,
-                                                        color: YeKe.white,
-                                                        letterSpacing: 1.1,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                GestureDetector(
-                                                  onTap: _openPersonalData,
-                                                  child: Container(
-                                                    width: 56,
-                                                    height: 36,
-                                                    decoration: BoxDecoration(
-                                                      gradient:
-                                                          const LinearGradient(
-                                                            begin: Alignment
-                                                                .bottomLeft,
-                                                            end: Alignment
-                                                                .topRight,
-                                                            colors: [
-                                                              Color(0xFF00308F),
-                                                              Color(0xFF1F6FEB),
-                                                            ],
-                                                          ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            4,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                          const SizedBox(height: 14),
-                                          Wrap(
-                                            alignment:
-                                                WrapAlignment.spaceBetween,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            spacing: 12,
-                                            runSpacing: 8,
-                                            children: [
-                                              Container(
-                                                color: YeKe.pancham.withValues(
-                                                  alpha: 0.7,
-                                                ),
-                                                child: const Padding(
-                                                  padding:
-                                                      EdgeInsetsGeometry.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
-                                                      ),
-                                                  child: Text(
-                                                    'Quick Action',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Faculty',
-                                                      fontSize: 14,
-                                                      color: YeKe.white,
-                                                      letterSpacing: 1.1,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              HoverTooltip(
-                                                title: QuickActionsCopy
-                                                    .items[_quickActionIndex]
-                                                    .title,
-                                                subtitle: QuickActionsCopy
-                                                    .items[_quickActionIndex]
-                                                    .subtitle,
-                                                child: ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(16),
-                                                  child: BackdropFilter(
-                                                    filter: YeKeFilters.blurMd,
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color: YeKe.bg1
-                                                            .withValues(
-                                                              alpha: 0.2,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              40,
-                                                            ),
-                                                      ),
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        children: [
-                                                          IconButton(
-                                                            onPressed: () =>
-                                                                _cycleQuickAction(
-                                                                  -1,
-                                                                ),
-                                                            padding:
-                                                                EdgeInsets.zero,
-                                                            constraints:
-                                                                const BoxConstraints(),
-                                                            visualDensity:
-                                                                VisualDensity
-                                                                    .compact,
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .chevron_left,
-                                                              color: YeKe.cream,
-                                                              size: 28,
-                                                            ),
-                                                          ),
-                                                          AnimatedSwitcher(
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      300,
-                                                                ),
-                                                            transitionBuilder:
-                                                                (
-                                                                  child,
-                                                                  animation,
-                                                                ) => ScaleTransition(
-                                                                  scale:
-                                                                      animation,
-                                                                  child: FadeTransition(
-                                                                    opacity:
-                                                                        animation,
-                                                                    child:
-                                                                        child,
-                                                                  ),
-                                                                ),
-                                                            child: Image.asset(
-                                                              key: ValueKey(
-                                                                _quickActionIndex,
-                                                              ),
-                                                              QuickActionService
-                                                                  .items[_quickActionIndex]
-                                                                  .asset,
-                                                              width: 42,
-                                                              height: 42,
-                                                              fit: BoxFit
-                                                                  .contain,
-                                                            ),
-                                                          ),
-                                                          IconButton(
-                                                            onPressed: () =>
-                                                                _cycleQuickAction(
-                                                                  1,
-                                                                ),
-                                                            padding:
-                                                                EdgeInsets.zero,
-                                                            constraints:
-                                                                const BoxConstraints(),
-                                                            visualDensity:
-                                                                VisualDensity
-                                                                    .compact,
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .chevron_right,
-                                                              color: YeKe.cream,
-                                                              size: 28,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Wrap(
-                                            alignment:
-                                                WrapAlignment.spaceBetween,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            spacing: 12,
-                                            runSpacing: 8,
-                                            children: [
-                                              Container(
-                                                color: YeKe.pancham.withValues(
-                                                  alpha: 0.7,
-                                                ),
-                                                child: const Padding(
-                                                  padding:
-                                                      EdgeInsetsGeometry.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
-                                                      ),
-                                                  child: Text(
-                                                    'Location',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Faculty',
-                                                      fontSize: 14,
-
-                                                      color: YeKe.white,
-                                                      letterSpacing: 1.1,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              ListenableBuilder(
-                                                listenable: Listenable.merge([
-                                                  LocationState.permission,
-                                                  LocationState
-                                                      .deviceLocationOn,
-                                                  LocationState.accuracy,
-                                                ]),
-                                                builder: (context, _) {
-                                                  final permission =
-                                                      LocationState
-                                                          .permission
-                                                          .value;
-                                                  final locationShared =
-                                                      LocationState
-                                                          .deviceLocationOn
-                                                          .value;
-                                                  final accuracy = LocationState
-                                                      .accuracy
-                                                      .value;
-
-                                                  return Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      GestureDetector(
-                                                        onTap:
-                                                            LocationState.isGranted(
-                                                                  permission,
-                                                                ) &&
-                                                                !locationShared
-                                                            ? () async {
-                                                                try {
-                                                                  await Geolocator.openLocationSettings();
-                                                                } catch (e) {
-                                                                  debugPrint(
-                                                                    'openLocationSettings failed: $e',
-                                                                  );
-                                                                }
-                                                              }
-                                                            : null,
-                                                        child: Container(
-                                                          color: YeKe.bg1,
-                                                          child: Padding(
-                                                            padding:
-                                                                EdgeInsetsGeometry.symmetric(
-                                                                  horizontal:
-                                                                      12,
-                                                                  vertical: 2,
-                                                                ),
-                                                            child: Text(
-                                                              _locLabel(
-                                                                permission,
-                                                                locationShared,
-                                                                accuracy,
-                                                              ),
-                                                              style: TextStyle(
-                                                                fontFamily:
-                                                                    'Faculty',
-                                                                fontSize: 14,
-                                                                color:
-                                                                    YeKe.white,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Switch(
-                                                        value:
-                                                            LocationState.isGranted(
-                                                              permission,
-                                                            ),
-                                                        onChanged: _locBusy
-                                                            ? null
-                                                            : _toggleLocation,
-                                                        activeThumbColor:
-                                                            YeKe.cream,
-                                                        activeTrackColor:
-                                                            YeKe.astroboy,
-                                                        inactiveThumbColor:
-                                                            YeKe.cream,
-                                                        inactiveTrackColor:
-                                                            YeKe.pancham,
-                                                        trackOutlineColor:
-                                                            const WidgetStatePropertyAll(
-                                                              Colors
-                                                                  .transparent,
-                                                            ),
-                                                        materialTapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                      ),
-                                                    ],
-                                                  );
-                                                },
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Wrap(
-                                            alignment:
-                                                WrapAlignment.spaceBetween,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            spacing: 12,
-                                            runSpacing: 8,
-                                            children: [
-                                              Container(
-                                                color: YeKe.pancham.withValues(
-                                                  alpha: 0.7,
-                                                ),
-                                                child: const Padding(
-                                                  padding:
-                                                      EdgeInsetsGeometry.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
-                                                      ),
-                                                  child: Text(
-                                                    'Notifications',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Faculty',
-                                                      fontSize: 14,
-                                                      color: YeKe.white,
-                                                      letterSpacing: 1.1,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              ListenableBuilder(
-                                                listenable:
-                                                    NotificationState.status,
-                                                builder: (context, _) {
-                                                  final s = NotificationState
-                                                      .status
-                                                      .value;
-
-                                                  return Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Container(
-                                                        color: YeKe.bg1,
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 12,
-                                                                vertical: 2,
-                                                              ),
-                                                          child: Text(
-                                                            _notifLabel(s),
-                                                            style:
-                                                                const TextStyle(
-                                                                  fontFamily:
-                                                                      'Faculty',
-                                                                  fontSize: 14,
-                                                                  color: YeKe
-                                                                      .white,
-                                                                ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Switch(
-                                                        value:
-                                                            NotificationState.isGranted(
-                                                              s,
-                                                            ),
-                                                        onChanged: _notifBusy
-                                                            ? null
-                                                            : _toggleNotifications,
-                                                        activeThumbColor:
-                                                            YeKe.cream,
-                                                        activeTrackColor:
-                                                            YeKe.paint,
-                                                        inactiveThumbColor:
-                                                            YeKe.cream,
-                                                        inactiveTrackColor:
-                                                            YeKe.pancham,
-                                                        trackOutlineColor:
-                                                            const WidgetStatePropertyAll(
-                                                              Colors
-                                                                  .transparent,
-                                                            ),
-                                                        materialTapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                      ),
-                                                    ],
-                                                  );
-                                                },
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Wrap(
-                                            alignment:
-                                                WrapAlignment.spaceBetween,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            spacing: 12,
-                                            runSpacing: 12,
-                                            children: [
-                                              Container(
-                                                color: YeKe.pancham.withValues(
-                                                  alpha: 0.7,
-                                                ),
-                                                child: const Padding(
-                                                  padding:
-                                                      EdgeInsetsGeometry.fromLTRB(
-                                                        3,
-                                                        2,
-                                                        1,
-                                                        2,
-                                                      ),
-                                                  child: Text(
-                                                    'Change wallpaper',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Faculty',
-                                                      fontSize: 14,
-                                                      color: YeKe.white,
-                                                      letterSpacing: 1.1,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              HoverTooltip(
-                                                title: wallpapers[index].name,
-                                                child: ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(16),
-                                                  child: BackdropFilter(
-                                                    filter: YeKeFilters.blurMd,
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color: YeKe.bg1
-                                                            .withValues(
-                                                              alpha: 0.2,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              40,
-                                                            ),
-                                                      ),
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        children: [
-                                                          IconButton(
-                                                            onPressed: () =>
-                                                                _cycleWallpaper(
-                                                                  -1,
-                                                                ),
-                                                            padding:
-                                                                EdgeInsets.zero,
-                                                            constraints:
-                                                                const BoxConstraints(),
-                                                            visualDensity:
-                                                                VisualDensity
-                                                                    .compact,
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .chevron_left,
-                                                              color: YeKe.cream,
-                                                              size: 28,
-                                                            ),
-                                                          ),
-                                                          AnimatedSwitcher(
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      300,
-                                                                ),
-                                                            transitionBuilder:
-                                                                (
-                                                                  child,
-                                                                  animation,
-                                                                ) => ScaleTransition(
-                                                                  scale:
-                                                                      animation,
-                                                                  child: FadeTransition(
-                                                                    opacity:
-                                                                        animation,
-                                                                    child:
-                                                                        child,
-                                                                  ),
-                                                                ),
-                                                            child: ClipOval(
-                                                              key: ValueKey(
-                                                                index,
-                                                              ),
-                                                              child: Image.asset(
-                                                                wallpapers[index]
-                                                                    .asset,
-                                                                width: 30,
-                                                                height: 30,
-                                                                fit: BoxFit
-                                                                    .cover,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                          IconButton(
-                                                            onPressed: () =>
-                                                                _cycleWallpaper(
-                                                                  1,
-                                                                ),
-                                                            padding:
-                                                                EdgeInsets.zero,
-                                                            constraints:
-                                                                const BoxConstraints(),
-                                                            visualDensity:
-                                                                VisualDensity
-                                                                    .compact,
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .chevron_right,
-                                                              color: YeKe.cream,
-                                                              size: 28,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
                                           ValueListenableBuilder<bool?>(
                                             valueListenable:
                                                 AccountLinkState.linked,
@@ -1897,7 +1901,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                               }
                                               return Padding(
                                                 padding: const EdgeInsets.only(
-                                                  top: 12,
+                                                  top: 20,
                                                 ),
                                                 child: Align(
                                                   alignment:
@@ -1985,6 +1989,108 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                               ),
                                                       ),
                                                     ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                          ValueListenableBuilder<bool?>(
+                                            valueListenable:
+                                                AccountLinkState.linked,
+                                            builder: (_, linked, _) {
+                                              if (!(linked ?? _linked)) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              return Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 20,
+                                                ),
+                                                child: Align(
+                                                  alignment:
+                                                      AlignmentDirectional
+                                                          .centerStart,
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Container(
+                                                        color: YeKe.pancham
+                                                            .withValues(
+                                                              alpha: 0.7,
+                                                            ),
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2,
+                                                              ),
+                                                          child: TextButton(
+                                                            onPressed: () =>
+                                                                showDeleteAccountModal(
+                                                                  context,
+                                                                  onConfirm:
+                                                                      _deleteAccount,
+                                                                ),
+                                                            style: TextButton.styleFrom(
+                                                              foregroundColor:
+                                                                  YeKe.white,
+                                                              visualDensity:
+                                                                  VisualDensity
+                                                                      .compact,
+                                                              tapTargetSize:
+                                                                  MaterialTapTargetSize
+                                                                      .shrinkWrap,
+                                                              alignment: Alignment
+                                                                  .centerLeft,
+                                                              minimumSize:
+                                                                  Size.zero,
+                                                              padding:
+                                                                  EdgeInsets
+                                                                      .zero,
+                                                            ),
+                                                            child: const Text(
+                                                              'Delete Account',
+                                                              style: TextStyle(
+                                                                fontFamily:
+                                                                    'Faculty',
+                                                                fontSize: 14,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                letterSpacing:
+                                                                    1.1,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Container(
+                                                        color: YeKe.red
+                                                            .withValues(
+                                                              alpha: 0.85,
+                                                            ),
+                                                        child: const Padding(
+                                                          padding:
+                                                              EdgeInsets.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2,
+                                                              ),
+                                                          child: Text(
+                                                            'clean your YeKe footprint',
+                                                            style: TextStyle(
+                                                              fontFamily:
+                                                                  'Faculty',
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w800,
+                                                              color: YeKe.white,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                               );

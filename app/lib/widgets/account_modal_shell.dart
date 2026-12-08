@@ -119,6 +119,7 @@ class AccountModalFrame extends StatelessWidget {
                       letterSpacing: 2,
                       fontFamily: 'Faculty',
                       color: YeKe.night,
+                      decoration: TextDecoration.none,
                     ),
                   ),
                   SizedBox(

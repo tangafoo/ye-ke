@@ -515,12 +515,14 @@ class _GrievanceCarouselState extends State<_GrievanceCarousel> {
         subjects: kGrievanceSubjects,
         onSelect: widget.onGrievanceSelect,
         backgroundAsset: 'assets/images/grievance-card.webp',
+        tiltDegrees: -2,
       ),
       GrievanceCard(
         title: 'APPRAISAL',
         subjects: kAppraisalSubjects,
         onSelect: widget.onGrievanceSelect,
         backgroundAsset: 'assets/images/appraisal-card.webp',
+        tiltDegrees: 2,
       ),
     ];
 
@@ -552,15 +554,6 @@ class _GrievanceCarouselState extends State<_GrievanceCarousel> {
       ),
     );
   }
-
-  Widget _arrow(IconData icon, VoidCallback onTap) => IconButton(
-    onPressed: onTap,
-    icon: Icon(icon, color: YeKe.white, size: 30),
-    style: IconButton.styleFrom(
-      backgroundColor: Colors.black.withValues(alpha: 0.28),
-      shape: const CircleBorder(),
-    ),
-  );
 }
 
 /// Recents placeholder — the same A4 paper card shape, kept behind its flag

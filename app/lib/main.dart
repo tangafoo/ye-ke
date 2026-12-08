@@ -442,7 +442,13 @@ class _AppShellState extends State<AppShell>
       floatingActionButtonLocation: const CameraBtnLocation(),
       bottomNavigationBar: BottomBar(
         index: _tabIndex,
-        onSelect: (i) => _goTab(i),
+        onSelect: (i) {
+          if (i == _tabIndex && i == 1) {
+            _mapKey.currentState?.toggleRadar();
+          } else {
+            _goTab(i);
+          }
+        },
       ),
     );
   }

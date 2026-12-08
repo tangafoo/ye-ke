@@ -5,12 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/html"
@@ -27,6 +31,12 @@ var (
 	ErrNoTicket    = errors.New("[sispaa] No ticket found on suc submit.")
 	ErrCapped      = errors.New("[sispaa] daily cap for greivances reached.")
 )
+
+// otpVerified counts OTP verifications that SISPAA accepted. Process-local,
+// like the rest of the grievance counters; exposes a snapshot for metrics.
+var otpVerified atomic.Int64
+
+func OTPVerifiedCount() int64 { return otpVerified.Load() }
 
 type Option struct {
 	Value    string
@@ -136,9 +146,12 @@ func (c *Client) Begin(ctx context.Context, sub Submission) (*Session, error) {
 }
 
 func (c *Client) Finish(ctx context.Context, s *Session, code string) (Ticket, error) {
+	verifyStart := time.Now()
 	if err := c.verifyOTP(ctx, s.hc, s.t, code); err != nil {
 		return Ticket{}, err
 	}
+	otpVerified.Add(1)
+	log.Printf("[sispaa] stage=otp_verified elapsed_ms=%d", time.Since(verifyStart).Milliseconds())
 	v := url.Values{}
 	for k, val := range s.f.Fields {
 		v.Set(k, val)
@@ -196,23 +209,119 @@ func (c *Client) Finish(ctx context.Context, s *Session, code string) (Ticket, e
 	if err != nil {
 		return Ticket{}, fmt.Errorf("[sispaa] read save: %w", err)
 	}
-	return readTicket(string(b))
+	body := string(b)
+	log.Printf(
+		"[sispaa] stage=save_response status=%d bytes=%d path=%s",
+		res.StatusCode,
+		len(body),
+		res.Request.URL.Path,
+	)
+	tk, err := readTicket(body)
+	switch {
+	case err == nil:
+		log.Printf("[sispaa] stage=ticket_parsed ticket=%s", tk.ID)
+	case errors.Is(err, ErrValidation):
+		log.Printf("[sispaa] stage=ticket_parse_failed reason=validation")
+	case errors.Is(err, ErrNoTicket):
+		log.Printf("[sispaa] stage=ticket_parse_failed reason=no_marker")
+		if os.Getenv("SISPAA_DEBUG_DUMP") == "1" {
+			cleanupDebugDumps(24 * time.Hour)
+			if path, dumpErr := dumpDebugBody(body); dumpErr == nil {
+				log.Printf("[sispaa] stage=ticket_page_dumped path=%s", path)
+			}
+		} else {
+			log.Printf("[sispaa] set SISPAA_DEBUG_DUMP=1 to capture the unparsed page")
+		}
+	}
+	return tk, err
 }
 
-// ticketRE is a PLACEHOLDER until form #1 shows the real success markup. We
-// have never completed a live submit, so the ID Tiket pattern is unverified —
-// pin it on the first real success page, then re-add ErrNoTicket to the breaker.
-var ticketRE = regexp.MustCompile(`(?i)(?:ID\s*Tiket|No\.?\s*Rujukan|Reference\s*No\.?)\s*[:#]?\s*([A-Z0-9/-]{6,})`)
+// cleanupDebugDumps removes stale success-page dumps so PII never accumulates.
+func cleanupDebugDumps(maxAge time.Duration) {
+	entries, err := os.ReadDir(os.TempDir())
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "sispaa-success-") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(os.TempDir(), e.Name()))
+	}
+}
+
+// dumpDebugBody keeps the unparsed success page for pinning ticketRE. The body
+// can contain complainant PII, so it goes to a private temp file, not the log.
+func dumpDebugBody(body string) (string, error) {
+	f, err := os.CreateTemp("", "sispaa-success-*.html")
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.WriteString(body); err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// Ticket sources on the live success page, most authoritative first:
+//  1. the print link: ticket.do?cpId=" + "PCB.371149"
+//  2. the sentence: <strong>PCB.371149</strong> is your feedback reference ID
+//  3. label-then-value: "ID Tiket : PCB.371146" (email)
+//  4. a bare PCB.* id as a last resort.
+var ticketPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)cpId\s*=\s*(?:"\s*\+\s*")?["']?([A-Z0-9][A-Z0-9./-]{5,})`),
+	regexp.MustCompile(`(?i)([A-Z0-9][A-Z0-9./-]{5,})\s*(?:</strong>\s*)?is\s+your\s+feedback\s+reference\s+ID`),
+	regexp.MustCompile(`(?i)(?:ID\s*Tiket|Tiket\s*Id|No\.?\s*Tiket|No\.?\s*Rujukan|Ticket\s*ID|Reference\s*No\.?|feedback\s+reference\s+ID)\s*(?:adalah|is)?\s*[:#]?\s*([A-Z0-9][A-Z0-9./-]{5,})`),
+	regexp.MustCompile(`(?i)\b(PCB\.[0-9]{4,})\b`),
+}
 
 func readTicket(body string) (Ticket, error) {
 	if strings.Contains(body, `name="sdmsCasePoolForm"`) {
 		return Ticket{}, ErrValidation
 	}
-	m := ticketRE.FindStringSubmatch(body)
-	if m == nil {
-		return Ticket{}, ErrNoTicket
+	if tk, ok := matchTicket(body); ok {
+		return tk, nil
 	}
-	return Ticket{ID: m[1]}, nil
+	// The success page is an HTML table: label, ":" and value can sit in
+	// separate cells, so raw-body matching misses it. Retry on visible text.
+	if text, err := htmlToText(body); err == nil {
+		if tk, ok := matchTicket(text); ok {
+			return tk, nil
+		}
+	}
+	return Ticket{}, ErrNoTicket
+}
+
+func matchTicket(s string) (Ticket, bool) {
+	for _, re := range ticketPatterns {
+		m := re.FindStringSubmatch(s)
+		if m == nil {
+			continue
+		}
+		id := strings.TrimRight(m[1], "./-")
+		if id != "" {
+			return Ticket{ID: id}, true
+		}
+	}
+	return Ticket{}, false
+}
+
+func htmlToText(body string) (string, error) {
+	root, err := html.Parse(strings.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	text := strings.ReplaceAll(textContent(root), "\u00a0", " ")
+	return strings.Join(strings.Fields(text), " "), nil
 }
 
 func (c *Client) session() (*http.Client, error) {
@@ -439,8 +548,16 @@ func (c *Client) ajax(ctx context.Context, hc *http.Client, path string, v url.V
 
 func (c *Client) sendOTP(ctx context.Context, hc *http.Client, t OTPTemplate, email, mobile string) error {
 	v := url.Values{}
-	v.Set(t.EmailSlot, email)
-	v.Set(t.MobileSlot, mobile)
+	// SISPAA's SMS gateway is unreliable, so OTP goes by email. The browser
+	// sends only the selected channel; keep mobile as a fallback only when no
+	// email is available.
+	if email != "" {
+		v.Set(t.EmailSlot, email)
+		v.Set(t.MobileSlot, "")
+	} else {
+		v.Set(t.EmailSlot, "")
+		v.Set(t.MobileSlot, mobile)
+	}
 	v.Set(t.MagicName, t.MagicValue)
 	got, err := c.ajax(ctx, hc, "/sdmscasepool/SdmsCasePool/ajaxsendOTP.do", v)
 	if err != nil {

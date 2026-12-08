@@ -41,8 +41,9 @@ class _LinkAccountCardState extends State<_LinkAccountCard> {
   Timer? _spinT;
   Timer? _cycleT;
   Timer? _debounce;
-  bool? _handleOk;
-  bool _checking = false;
+  final _handleProbe = ValueNotifier<_HandleProbeState>(
+    const _HandleProbeState(),
+  );
   int _reqId = 0;
 
   @override
@@ -50,6 +51,7 @@ class _LinkAccountCardState extends State<_LinkAccountCard> {
     _spinT?.cancel();
     _cycleT?.cancel();
     _debounce?.cancel();
+    _handleProbe.dispose();
     _handle.dispose();
     _pass.dispose();
     super.dispose();
@@ -141,74 +143,70 @@ class _LinkAccountCardState extends State<_LinkAccountCard> {
 
   /// Right-side postfix: spinner while the debounced probe runs, then a
   /// check (free) or cross (taken).
-  Widget? _handleSuffix() {
-    final Widget child;
-
-    if (_checking) {
-      child = SizedBox(
-        width: 10,
-        height: 10,
-        child: CircularProgressIndicator(
-          constraints: BoxConstraints.tightFor(width: 10, height: 10),
-          padding: EdgeInsets.zero,
-          strokeWidth: 1.5,
+  Widget _handleSuffix() => ValueListenableBuilder<_HandleProbeState>(
+    valueListenable: _handleProbe,
+    builder: (_, probe, _) {
+      final Widget child;
+      if (probe.checking) {
+        child = SizedBox(
+          width: 10,
+          height: 10,
+          child: CircularProgressIndicator(
+            constraints: BoxConstraints.tightFor(width: 10, height: 10),
+            padding: EdgeInsets.zero,
+            strokeWidth: 1.5,
+            color: YeKe.oddish,
+          ),
+        );
+      } else if (probe.available == true) {
+        child = const Icon(
+          key: ValueKey('available'),
+          Icons.check_outlined,
+          size: 16,
           color: YeKe.oddish,
-        ),
-      );
-    } else if (_handleOk == true) {
-      child = const Icon(
-        key: ValueKey('available'),
-        Icons.check_outlined,
-        size: 16,
-        color: YeKe.oddish,
-      );
-    } else if (_handleOk == false) {
-      child = const Icon(
-        key: ValueKey('taken'),
-        Icons.cancel,
-        size: 16,
-        color: YeKe.rotom,
-      );
-    } else {
-      child = const SizedBox.shrink(key: ValueKey('empty'));
-    }
+        );
+      } else if (probe.available == false) {
+        child = const Icon(
+          key: ValueKey('taken'),
+          Icons.cancel,
+          size: 16,
+          color: YeKe.rotom,
+        );
+      } else {
+        child = const SizedBox.shrink(key: ValueKey('empty'));
+      }
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
-      switchInCurve: Curves.easeIn,
-      switchOutCurve: Curves.easeOut,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(scale: animation, child: child),
-      ),
-      child: child,
-    );
-  }
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeIn,
+        switchOutCurve: Curves.easeOut,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(scale: animation, child: child),
+        ),
+        child: child,
+      );
+    },
+  );
 
   void _onHandleChanged(String v) {
     _debounce?.cancel();
     final h = v.trim().toLowerCase();
     final id = ++_reqId;
     if (!RegExp(r'^[a-z0-9._-]{3,20}$').hasMatch(h)) {
-      setState(() {
-        _checking = false;
-        _handleOk = null;
-      });
+      _handleProbe.value = const _HandleProbeState();
       return;
     }
-    setState(() {
-      _checking = true;
-      _handleOk = null;
-    });
+
+    // Only the suffix listens to this state; don't rebuild the whole modal
+    // card for every keypress.
+    _handleProbe.value = const _HandleProbeState(checking: true);
     _debounce = Timer(const Duration(milliseconds: 350), () async {
-      final ok = await IdentityService().handleAvailable(h);
+      final available = await IdentityService().handleAvailable(h);
       if (!mounted || id != _reqId || _handle.text.trim().toLowerCase() != h) {
         return; // Ignore results for a previous handle.
       }
-      setState(() {
-        _checking = false;
-        _handleOk = ok;
-      });
+      _handleProbe.value = _HandleProbeState(available: available);
     });
   }
 
@@ -278,7 +276,7 @@ class _LinkAccountCardState extends State<_LinkAccountCard> {
       YekeToast.show('Password: 6-101 characters');
       return;
     }
-    if (_handleOk == false) {
+    if (_handleProbe.value.available == false) {
       YekeToast.show('That handle is taken');
       return;
     }
@@ -310,4 +308,11 @@ class _LinkAccountCardState extends State<_LinkAccountCard> {
       YekeToast.show(err);
     }
   }
+}
+
+class _HandleProbeState {
+  const _HandleProbeState({this.checking = false, this.available});
+
+  final bool checking;
+  final bool? available;
 }

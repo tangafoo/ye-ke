@@ -138,6 +138,12 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   void centerOnMe() => _centerOnMe();
 
+  /// Called when the already-selected Map tab is tapped again.
+  void toggleRadar() {
+    if (!mounted) return;
+    setState(() => _radarFull = !_radarFull);
+  }
+
   void _dismissBubble() {
     if (_tapped == null) return;
     _bubbleAnim.reverse().whenComplete(() {
