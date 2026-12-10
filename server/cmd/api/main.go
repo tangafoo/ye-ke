@@ -13,6 +13,7 @@ import (
 	ykanthropic "byakugan/internal/anthropic"
 	"byakugan/internal/blob"
 	"byakugan/internal/corpus"
+	"byakugan/internal/geo"
 	"byakugan/internal/mapillary"
 	"byakugan/internal/news"
 	"byakugan/internal/osm"
@@ -78,6 +79,7 @@ type yekeServer struct {
 	sispaaGate     *sispaaGate
 	grievanceStats grievanceStats
 	osm            *osm.Client
+	geocoder       *geo.Client
 	news           *news.Client
 	mapillary      *mapillary.Client // nil when MAPILLARY_TOKEN isn't set
 	blob           *blob.Store       // nil when R2 isn't configured: no photos are fetched or hosted
@@ -149,6 +151,10 @@ func main() {
 		log.Fatal("Apify token not set")
 	}
 
+	if os.Getenv("CUSTOM_MAP_URL") == "" {
+		log.Println("CUSTOM_MAP_URL not set. defaulting to NOMINATIM")
+	}
+
 	st, err := store.Connect(ctx, dbURL)
 	if err != nil {
 		log.Fatalf("Could not connect to store: %v", err)
@@ -175,6 +181,7 @@ func main() {
 			lastBegin: map[string]time.Time{},
 		},
 		osm:       osm.New(),
+		geocoder:  geo.New(os.Getenv("CUSTOM_MAP_URL")),
 		news:      news.New(news.MjolnirSettings{}),
 		mapillary: mapillary.New(os.Getenv("MAPILLARY_TOKEN")),
 		blob: blob.New(blob.Config{
@@ -218,6 +225,9 @@ func main() {
 	mux.HandleFunc("GET /me/personal-data", srv.handlePersonalDataGet)
 	mux.HandleFunc("POST /me/personal-data", srv.handlePersonalDataSave)
 	mux.HandleFunc("DELETE /me/personal-data", srv.handlePersonalDataDelete)
+
+	// Geocoding stuff
+	mux.HandleFunc("GET /geo/reverse", srv.handleGeoReverse)
 
 	// Image upload stuff
 	mux.HandleFunc("POST /photos", srv.handlePhotoUpload)

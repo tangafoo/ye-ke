@@ -1,4 +1,6 @@
 import 'package:byakugan/screens/live_screen.dart';
+import 'package:byakugan/services/geo.dart';
+import 'package:byakugan/widgets/ping_picker_modal.dart';
 
 import 'screens/chat_screen.dart';
 import 'screens/location_primer_screen.dart';
@@ -403,9 +405,25 @@ class _AppShellState extends State<AppShell>
     }
     // _tabIndex being 1 will (as a state) kinda select the 'Map' screen so no MaterialPageRoute needed - we go by index listeners !
     _goTab(1);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    final area = _areaOfCurrentFix();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       _mapKey.currentState?.centerOnMe();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      if (!mounted) return;
+      showPingPicker(context, area: area);
     });
+  }
+
+  Future<String?> _areaOfCurrentFix() async {
+    try {
+      final pos =
+          await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition();
+      return await MyGeo.areaName(pos.latitude, pos.longitude);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
