@@ -48,7 +48,7 @@ func toPingItem(p store.Ping, me string) pingItem {
 }
 
 func (s *yekeServer) handlePingCreate(w http.ResponseWriter, r *http.Request) {
-	me := s.userID(r)
+	me, registered := s.registered(r)
 	if me == "" {
 		// No user - save in local phone DB instead (use syncReq to sync unclaimed pings to a user if user decides to create an account)
 		return
@@ -91,8 +91,10 @@ func (s *yekeServer) handlePingCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := s.store.MatchFriends(r.Context(), me, p.ID, req.Lat, req.Lng); err != nil {
-		log.Printf("%v", err)
+	if registered {
+		if _, err := s.store.MatchFriends(r.Context(), me, p.ID, req.Lat, req.Lng); err != nil {
+			log.Printf("%v", err)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

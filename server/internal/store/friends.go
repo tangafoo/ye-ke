@@ -2,11 +2,23 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const FriendRadiusM = 50.0
+
+var (
+	ErrNoNewFriendFound = errors.New("no friend connections found")
+	ErrImposter         = errors.New("no matching ID found")
+	ErrFriendReqExpired = errors.New("friend request expired")
+	ErrReqDecided       = errors.New("friend request already accepted / declined")
+	ErrNotRegistered    = errors.New("anonymous users cannot add friends")
+)
 
 func (s *Store) MatchFriends(ctx context.Context, me, pingID string, lat, lng float64) (int, error) {
 	dLat := FriendRadiusM / 111_320.0
@@ -31,6 +43,10 @@ const matchFriendsSQL = `
 		SELECT p.created_at + c.window AS expires_at
 		FROM pings p, config c
 		WHERE p.id = $2::uuid
+			AND EXISTS (
+				SELECT 1 FROM users u
+				WHERE u.id = $1::uuid AND u.kind = 'registered'
+			)
 	),
 	neighbours AS (
 		SELECT DISTINCT ON (p.user_id)
@@ -40,6 +56,10 @@ const matchFriendsSQL = `
 			AND p.lat BETWEEN $3 AND $4
 			AND p.lng BETWEEN $5 AND $6
 			AND p.created_at > now() - c.window
+			AND EXISTS (
+				SELECT 1 FROM users u
+				WHERE u.id = p.user_id AND u.kind = 'registered'
+			)
 			AND NOT EXISTS (
 				SELECT 1 FROM friends f
 				WHERE f.acq_a = LEAST($1::uuid, p.user_id)
@@ -84,3 +104,169 @@ const matchFriendsSQL = `
 								AND potential_friends.b_expires_at < now()
 								THEN NULL ELSE potential_friends.b_declined_at END;
 `
+
+const getPotentialFriendsSQL = `
+	SELECT acq_a, acq_b, ping_a, ping_b, 
+	a_expires_at, b_expires_at, a_accepted_at, b_accepted_at, 
+	a_declined_at, b_declined_at,
+		EXISTS (
+			SELECT 1 FROM users u
+			WHERE u.id = $2::uuid AND u.kind = 'registered'
+		) AS me_registered
+	FROM potential_friends
+	WHERE id = $1
+	FOR UPDATE;
+`
+
+const acceptFriend_ASQL = `
+	UPDATE potential_friends SET a_accepted_at = now() WHERE id = $1;
+`
+
+const acceptFriend_BSQL = `
+	UPDATE potential_friends SET b_accepted_at = now() WHERE id = $1;
+`
+
+const declineFriend_ASQL = `
+	UPDATE potential_friends SET a_declined_at = now() WHERE id = $1;
+`
+
+const declineFriend_BSQL = `
+	UPDATE potential_friends SET b_declined_at = now() WHERE id = $1;
+`
+
+const upsertFriendSQL = `
+	INSERT INTO friends (acq_a, acq_b) VALUES ($1, $2)
+	ON CONFLICT (acq_a, acq_b) DO UPDATE SET created_at = friends.created_at
+	RETURNING id;
+`
+
+const makeFriendPingSQL = `
+	UPDATE pings SET friendship_id = $1 WHERE id IN ($2::uuid, $3::uuid);
+`
+
+func (s *Store) AcceptFriend(ctx context.Context, me, id string) (string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("[friend] begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var acqA, acqB, pingA, pingB string
+	var aExp, bExp time.Time
+	var aAccept, bAccept, aDecl, bDecl *time.Time
+	var meRegistered bool
+
+	err = tx.QueryRow(ctx, getPotentialFriendsSQL, id, me).Scan(
+		&acqA, &acqB, &pingA, &pingB, &aExp,
+		&bExp, &aAccept, &bAccept, &aDecl, &bDecl, &meRegistered,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoNewFriendFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("[friend] read %s: %w", id, err)
+	}
+
+	// is the user entering this DB tx acq A or B ? No bad liars
+	iAmA := me == acqA
+	if !iAmA && me != acqB {
+		return "", ErrImposter
+	}
+
+	myExp, myAccept, myDecline := aExp, aAccept, aDecl
+	stamp := acceptFriend_ASQL
+	otherAccepted := bAccept != nil
+	if !iAmA {
+		myExp, myAccept, myDecline = bExp, bAccept, bDecl
+		stamp = acceptFriend_BSQL
+		otherAccepted = aAccept != nil
+	}
+
+	if !meRegistered {
+		return "", ErrNotRegistered
+	}
+
+	if !time.Now().Before(myExp) {
+		return "", ErrFriendReqExpired
+	}
+	if myDecline != nil {
+		return "", ErrReqDecided
+	}
+
+	if myAccept == nil {
+		if _, err := tx.Exec(ctx, stamp, id); err != nil {
+			return "", fmt.Errorf("[friend] stamp accept: %s: %w", id, err)
+		}
+	}
+
+	var friendID string
+	if otherAccepted {
+		if err := tx.QueryRow(ctx, upsertFriendSQL, acqA, acqB).Scan(&friendID); err != nil {
+			return "", fmt.Errorf("[friend] create friendship %s: %w", id, err)
+		}
+		if _, err := tx.Exec(ctx, makeFriendPingSQL, friendID, pingA, pingB); err != nil {
+			return "", fmt.Errorf("[friend] ribbon %s: %w", id, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("[friend] commit %s: %w", id, err)
+	}
+	return friendID, nil
+}
+
+func (s *Store) DeclineFriend(ctx context.Context, me, id string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("[friend] begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var acqA, acqB, pingA, pingB string
+	// 5-min window expiry
+	var aExp, bExp time.Time
+	var aAccept, bAccept, aDecl, bDecl *time.Time
+	var meRegistered bool
+
+	err = tx.QueryRow(ctx, getPotentialFriendsSQL, id, me).Scan(
+		&acqA, &acqB, &pingA, &pingB, &aExp, &bExp,
+		&aAccept, &bAccept, &aDecl, &bDecl, &meRegistered,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoNewFriendFound
+	}
+	if err != nil {
+		return fmt.Errorf("[friend] read %s: %w", id, err)
+	}
+
+	iAmA := me == acqA
+	if !iAmA && me != acqB {
+		return ErrImposter
+	}
+
+	myExp, myAcc, myDec := aExp, aAccept, aDecl
+	stamp := declineFriend_ASQL
+	if !iAmA {
+		myExp, myAcc, myDec = bExp, bAccept, bDecl
+		stamp = declineFriend_BSQL
+	}
+
+	if !meRegistered {
+		return ErrNotRegistered
+	}
+
+	if !time.Now().Before(myExp) {
+		return ErrFriendReqExpired
+	}
+	if myAcc != nil || myDec != nil {
+		return ErrReqDecided
+	}
+
+	if _, err := tx.Exec(ctx, stamp, id); err != nil {
+		return fmt.Errorf("[friend] stamp decline %s: %w", id, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("[friend] commit %s: %w", id, err)
+	}
+	return nil
+}

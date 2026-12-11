@@ -192,19 +192,25 @@ func (s *yekeServer) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *yekeServer) registered(r *http.Request) (string, bool) {
+	token := bearer(r)
+	if token == "" {
+		return "", false
+	}
+
+	id, registered, err := s.store.UserForToken(r.Context(), hashToken(token))
+	if err != nil {
+		log.Printf("[users] token resolve failed (continuing anonymous): %v", err)
+		return "", false
+	}
+
+	return id, registered
+}
+
 // userID resolves the request's optional bearer token to a user id.
 // Anonymous-first means every failure mode — no header, unknown token, DB
 // hiccup — returns "" and the request proceeds unidentified.
 func (s *yekeServer) userID(r *http.Request) string {
-	token := bearer(r)
-	if token == "" {
-		return ""
-	}
-
-	id, err := s.store.UserForToken(r.Context(), hashToken(token))
-	if err != nil {
-		log.Printf("[users] token resolve failed (continuing anonymous): %v", err)
-		return ""
-	}
+	id, _ := s.registered(r)
 	return id
 }
