@@ -91,6 +91,10 @@ func (s *yekeServer) handlePingCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, err := s.store.MatchFriends(r.Context(), me, p.ID, req.Lat, req.Lng); err != nil {
+		log.Printf("%v", err)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
