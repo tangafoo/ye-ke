@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -54,6 +55,21 @@ type PhotoWithCredit struct {
 	StreetImage
 	CreatorName    string
 	CreatorDeleted bool
+}
+
+const photoURLsSQL = `
+	SELECT thumb_url, image_url FROM street_images WHERE id = $1;
+`
+
+func (s *Store) PhotoURLs(ctx context.Context, id string) (thumb, image string, ok bool, err error) {
+	err = s.pool.QueryRow(ctx, photoURLsSQL, id).Scan(&thumb, &image)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("[photo] read %s: %w", id, err)
+	}
+	return thumb, image, true, nil
 }
 
 func (s *Store) UserPhotosNear(ctx context.Context, lat, lng, radiusM float64, limit int) ([]PhotoWithCredit, error) {

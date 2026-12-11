@@ -1,6 +1,7 @@
 package main
 
 import (
+	"byakugan/internal/scan"
 	"byakugan/internal/store"
 	"encoding/json"
 	"errors"
@@ -12,28 +13,37 @@ import (
 )
 
 type pingCreateRequest struct {
-	Kind string  `json:"kind"`
-	Lat  float64 `json:"lat"`
-	Lng  float64 `json:"lng"`
+	Kind    string  `json:"kind"`
+	Lat     float64 `json:"lat"`
+	Lng     float64 `json:"lng"`
+	PhotoID string  `json:"photo_id"`
 }
 
 type pingItem struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	Lat       float64   `json:"lat"`
-	Lng       float64   `json:"lng"`
-	CreatedAt time.Time `json:"created_at"`
-	Mine      bool      `json:"mine"`
+	ID           string    `json:"id"`
+	Kind         string    `json:"kind"`
+	Lat          float64   `json:"lat"`
+	Lng          float64   `json:"lng"`
+	Area         string    `json:"area"`
+	ImageURL     string    `json:"image_url"`
+	ThumbURL     string    `json:"thumb_url"`
+	FriendshipID *string   `json:"friendship_id"`
+	CreatedAt    time.Time `json:"created_at"`
+	Mine         bool      `json:"mine"`
 }
 
 func toPingItem(p store.Ping, me string) pingItem {
 	return pingItem{
-		ID:        p.ID,
-		Kind:      p.Kind,
-		Lat:       p.Lat,
-		Lng:       p.Lng,
-		CreatedAt: p.CreatedAt,
-		Mine:      me != "" && p.UserID == me,
+		ID:           p.ID,
+		Kind:         p.Kind,
+		Lat:          p.Lat,
+		Lng:          p.Lng,
+		Area:         p.Area,
+		ImageURL:     p.ImageURL,
+		ThumbURL:     p.ThumbURL,
+		FriendshipID: p.FriendshipID,
+		CreatedAt:    p.CreatedAt,
+		Mine:         me != "" && p.UserID == me,
 	}
 }
 
@@ -55,7 +65,17 @@ func (s *yekeServer) handlePingCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p, err := s.store.AddPing(r.Context(), me, req.Kind, req.Lat, req.Lng)
+	cell := scan.CellAt(req.Lat, req.Lng, geoCellPrec)
+
+	if req.PhotoID != "" {
+		if _, _, ok, err := s.store.PhotoURLs(r.Context(), req.PhotoID); err != nil || !ok {
+			log.Printf("[ping] photo read in db: %v", err)
+			http.Error(w, "unknown photo_id", http.StatusBadRequest)
+			return
+		}
+	}
+
+	p, err := s.store.AddPing(r.Context(), me, req.Kind, req.Lat, req.Lng, cell, req.PhotoID)
 	if errors.Is(err, store.ErrPingKindInvalid) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

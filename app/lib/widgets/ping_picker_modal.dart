@@ -164,14 +164,20 @@ class _AreaLabelState extends State<_AreaLabel> {
                   color: YeKe.white,
                 ),
               )
-            : Text(
-                _label ?? 'Somewhere near you',
-                style: const TextStyle(
-                  color: YeKe.white,
-                  fontFamily: 'Chelsea',
-                  fontSize: 14,
-                  height: 1.2,
-                ),
+            : Row(
+                children: [
+                  Icon(Icons.emergency),
+                  const SizedBox(width: 12),
+                  Text(
+                    _label ?? 'Somewhere near you',
+                    style: const TextStyle(
+                      color: YeKe.white,
+                      fontFamily: 'Chelsea',
+                      fontSize: 14,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
               ),
       ),
     );

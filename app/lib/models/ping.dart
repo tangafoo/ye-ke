@@ -3,6 +3,10 @@ class Ping {
   final String kind;
   final double lat;
   final double lng;
+  final String area;
+  final String? friendshipId;
+  final String imageUrl;
+  final String thumbUrl;
   final DateTime createdAt;
   final bool mine;
 
@@ -11,6 +15,10 @@ class Ping {
     required this.kind,
     required this.lat,
     required this.lng,
+    this.area = '',
+    this.friendshipId,
+    this.imageUrl = '',
+    this.thumbUrl = '',
     required this.createdAt,
     required this.mine,
   });
@@ -20,6 +28,10 @@ class Ping {
     kind: json['kind'] as String? ?? '',
     lat: (json['lat'] as num?)?.toDouble() ?? 0,
     lng: (json['lng'] as num?)?.toDouble() ?? 0,
+    area: json['area'] as String? ?? '',
+    imageUrl: json['image_url'] as String? ?? '',
+    thumbUrl: json['thumb_url'] as String? ?? '',
+    friendshipId: json['friendship_id'] as String?,
     createdAt:
         DateTime.tryParse(json['created_at'] as String? ?? '') ??
         DateTime.now(),

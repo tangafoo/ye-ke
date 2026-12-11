@@ -13,12 +13,18 @@ var ErrPingCooldown = errors.New("ping cooldown active")
 var ErrPingKindInvalid = errors.New("kind must be 'roadblock' or 'patrol'")
 
 type Ping struct {
-	ID        string
-	UserID    string
-	Kind      string
-	Lat       float64
-	Lng       float64
-	CreatedAt time.Time
+	ID           string
+	UserID       string
+	Kind         string
+	Lat          float64
+	Lng          float64
+	Cell         string
+	Area         string
+	PhotoID      *string
+	ImageURL     string
+	ThumbURL     string
+	FriendshipID *string
+	CreatedAt    time.Time
 }
 
 func (p Ping) isKindValid() bool {
@@ -30,21 +36,35 @@ func (p Ping) isKindValid() bool {
 }
 
 const addPingSQL = `
-	INSERT INTO pings (user_id, kind, lat, lng)
-	SELECT $1, $2, $3, $4
+	INSERT INTO pings (user_id, kind, lat, lng, 
+		cell, area, photo_id, image_url, thumb_url)
+	SELECT $1, $2, $3, $4, $5, 
+		COALESCE((SELECT area FROM geo_cells WHERE cell = $5), ''),
+		NULLIF($6, '')::uuid,
+		COALESCE((SELECT image_url FROM street_images WHERE id = NULLIF($6, '')::uuid), ''),
+		COALESCE((SELECT thumb_url FROM street_images WHERE id = NULLIF($6, '')::uuid), '')
 	WHERE NOT EXISTS (
-		SELECT 1 FROM pings WHERE user_id = $1 AND created_at > now() - $5::interval
+		SELECT 1 FROM pings WHERE user_id = $1 AND created_at > now() - $7::interval
 	)
-	RETURNING id, created_at;
+	RETURNING id, created_at, area, photo_id, image_url, thumb_url;
 `
 
-func (s *Store) AddPing(ctx context.Context, userID, kind string, lat, lng float64) (Ping, error) {
-	p := Ping{UserID: userID, Kind: kind, Lat: lat, Lng: lng}
+func (s *Store) AddPing(
+	ctx context.Context,
+	userID, kind string,
+	lat, lng float64,
+	cell, photoID string,
+) (Ping, error) {
+	p := Ping{UserID: userID, Kind: kind, Lat: lat, Lng: lng, Cell: cell}
 	if !p.isKindValid() {
 		return Ping{}, ErrPingKindInvalid
 	}
 
-	err := s.pool.QueryRow(ctx, addPingSQL, userID, kind, lat, lng, PingCooldown).Scan(&p.ID, &p.CreatedAt)
+	err := s.pool.QueryRow(
+		ctx,
+		addPingSQL, userID, kind, lat, lng,
+		cell, photoID, PingCooldown).Scan(&p.ID, &p.CreatedAt,
+		&p.Area, &p.PhotoID, &p.ImageURL, &p.ThumbURL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Ping{}, ErrPingCooldown
 	}
@@ -55,7 +75,7 @@ func (s *Store) AddPing(ctx context.Context, userID, kind string, lat, lng float
 }
 
 const getPingsSQL = `
-	SELECT id, user_id, kind, lat, lng, created_at
+	SELECT id, user_id, kind, lat, lng, cell, area, photo_id, image_url, thumb_url, friendship_id, created_at
 	FROM pings
 	WHERE lat BETWEEN $1 and $2
 	  AND lng BETWEEN $3 and $4
@@ -80,6 +100,12 @@ func (s *Store) PingsInBBox(ctx context.Context, minLat, minLng, maxLat, maxLng 
 			&p.Kind,
 			&p.Lat,
 			&p.Lng,
+			&p.Cell,
+			&p.Area,
+			&p.PhotoID,
+			&p.ImageURL,
+			&p.ThumbURL,
+			&p.FriendshipID,
 			&p.CreatedAt); err != nil {
 			return nil, fmt.Errorf("[ping] scan: %w", err)
 		}
