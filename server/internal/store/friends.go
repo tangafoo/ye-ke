@@ -20,6 +20,12 @@ var (
 	ErrNotRegistered    = errors.New("anonymous users cannot add friends")
 )
 
+type FriendDetails struct {
+	UserID    string
+	Handle    string
+	AvatarURL string
+}
+
 func (s *Store) MatchFriends(ctx context.Context, me, pingID string, lat, lng float64) (int, error) {
 	dLat := FriendRadiusM / 111_320.0
 	dLng := FriendRadiusM / (111_320.0 * math.Cos(lat*math.Pi/180))
@@ -269,4 +275,63 @@ func (s *Store) DeclineFriend(ctx context.Context, me, id string) error {
 		return fmt.Errorf("[friend] commit %s: %w", id, err)
 	}
 	return nil
+}
+
+const pendingFriendSQL = `
+	WITH mine AS (
+		SELECT p.id, p.distance_m, p.match_count, p.created_at,
+		CASE WHEN p.acq_a = $1::uuid THEN p.acq_b ELSE p.acq_a END AS other_id,
+		CASE WHEN p.acq_a = $1::uuid THEN p.ping_b ELSE p.ping_a END AS other_ping,
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_expires_at ELSE p.b_expires_at END AS my_expires,
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_accepted_at ELSE p.b_accepted_at END AS my_accept,
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_declined_at ELSE p.b_declined_at END AS my_decline,
+		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept
+		FROM potential_friends p
+		WHERE p.acq_a = $1::uuid OR p.acq_b = $1::uuid
+	)
+	SELECT 
+	m.id, m.distance_m, m.match_count, m.created_at, m.my_expires, 
+	(m.other_accept IS NOT NULL) AS other_accepted, m.other_id, 
+	ou.handle, ou.avatar_url, COALESCE(pg.area, '')
+	FROM mine m
+	JOIN users ou ON ou.id = m.other_id
+	LEFT JOIN pings pg ON pg.id = m.other_ping
+	WHERE now() < m.my_expires
+		AND m.my_accept IS NULL
+		AND m.my_decline IS NULL
+	ORDER BY m.my_expires
+	LIMIT 20;
+`
+
+type FriendRequest struct {
+	ID            string
+	Other         FriendDetails
+	OtherAccepted bool
+	Area          string
+	DistanceM     float64
+	MatchCount    int
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
+func (s *Store) PendingFriends(ctx context.Context, me string) ([]FriendRequest, error) {
+	rows, err := s.pool.Query(ctx, pendingFriendSQL, me)
+	if err != nil {
+		return nil, fmt.Errorf("[friends] list pending: %w", err)
+	}
+	defer rows.Close()
+
+	var out []FriendRequest
+	for rows.Next() {
+		var r FriendRequest
+		if err := rows.Scan(
+			&r.ID, &r.DistanceM, &r.MatchCount, &r.CreatedAt,
+			&r.ExpiresAt, &r.OtherAccepted, &r.Other.UserID,
+			&r.Other.Handle, &r.Other.AvatarURL, &r.Area,
+		); err != nil {
+			return nil, fmt.Errorf("[friend] scan: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

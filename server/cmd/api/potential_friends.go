@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"time"
 )
 
 func (s *yekeServer) handleFriendAccept(w http.ResponseWriter, r *http.Request) {
@@ -85,4 +86,60 @@ func (s *yekeServer) handleFriendDecline(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"declined": true})
+}
+
+type friendRequestItem struct {
+	ID            string         `json:"id"`
+	Other         friendUserItem `json:"other"`
+	OtherAccepted bool           `json:"other_accepted"`
+	Area          string         `json:"area"`
+	DistanceM     float64        `json:"distance_m"`
+	MatchCount    int            `json:"match_count"`
+	CreatedAt     time.Time      `json:"created_at"`
+	ExpiresAt     time.Time      `json:"expires_at"`
+}
+
+type friendUserItem struct {
+	UserID    string `json:"user_id"`
+	Handle    string `json:"handle"`
+	AvatarURL string `json:"avatar_url"`
+}
+
+func (s *yekeServer) handleFriendRequests(w http.ResponseWriter, r *http.Request) {
+	me, registered := s.registered(r)
+	if me == "" {
+		http.Error(w, "no user found - are you sure you're logged on?", http.StatusUnauthorized)
+		return
+	}
+
+	requests := []friendRequestItem{}
+	if registered {
+		list, err := s.store.PendingFriends(r.Context(), me)
+
+		if err != nil {
+			log.Printf("%v", err)
+			http.Error(w, "could not load friend requests", http.StatusServiceUnavailable)
+			return
+		}
+
+		for _, f := range list {
+			requests = append(requests, friendRequestItem{
+				ID: f.ID,
+				Other: friendUserItem{
+					UserID:    f.Other.UserID,
+					Handle:    f.Other.Handle,
+					AvatarURL: f.Other.AvatarURL,
+				},
+				OtherAccepted: f.OtherAccepted,
+				Area:          f.Area,
+				DistanceM:     f.DistanceM,
+				MatchCount:    f.MatchCount,
+				CreatedAt:     f.CreatedAt,
+				ExpiresAt:     f.ExpiresAt,
+			})
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string][]friendRequestItem{"requests": requests})
 }
