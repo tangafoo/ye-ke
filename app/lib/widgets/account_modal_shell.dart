@@ -78,11 +78,13 @@ class AccountModalFrame extends StatelessWidget {
     required this.brandLabel,
     required this.haloColor,
     required this.content,
+    this.cardColor = YeKe.cream,
   });
 
   final String brandLabel;
   final Color haloColor;
   final Widget content;
+  final Color cardColor;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +95,7 @@ class AccountModalFrame extends StatelessWidget {
         child: Stack(
           children: [
             Material(
-              color: YeKe.cream,
+              color: cardColor,
               borderRadius: BorderRadius.circular(12),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),

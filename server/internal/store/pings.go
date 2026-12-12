@@ -75,17 +75,26 @@ func (s *Store) AddPing(
 }
 
 const getPingsSQL = `
-	SELECT id, user_id, kind, lat, lng, cell, area, photo_id, image_url, thumb_url, friendship_id, created_at
-	FROM pings
-	WHERE lat BETWEEN $1 and $2
-	  AND lng BETWEEN $3 and $4
-	  AND created_at > $5
-	ORDER BY created_at DESC
+	SELECT p.id, p.user_id, p.kind, p.lat, p.lng, p.cell, p.area, p.photo_id, p.image_url, p.thumb_url, p.friendship_id, p.created_at
+	FROM pings p
+	WHERE p.lat BETWEEN $1 and $2
+	  AND p.lng BETWEEN $3 and $4
+	  AND p.created_at > $5
+	  AND (
+	  	p.user_id = $7::uuid
+		OR EXISTS (
+			SELECT 1 FROM friends f
+			WHERE f.acq_a = LEAST(p.user_id, $7::uuid)
+			AND f.acq_b = GREATEST(p.user_id, $7::uuid)
+		)
+	  )
+	ORDER BY p.created_at DESC
 	LIMIT $6;
 `
 
-func (s *Store) PingsInBBox(ctx context.Context, minLat, minLng, maxLat, maxLng float64, since time.Time, limit int) ([]Ping, error) {
-	rows, err := s.pool.Query(ctx, getPingsSQL, minLat, maxLat, minLng, maxLng, since, limit)
+func (s *Store) PingsInBBox(ctx context.Context, minLat, minLng, maxLat, maxLng float64, since time.Time, limit int, me string) ([]Ping, error) {
+	rows, err := s.pool.Query(ctx, getPingsSQL, minLat, maxLat,
+		minLng, maxLng, since, limit, me)
 	if err != nil {
 		return nil, fmt.Errorf("[ping] retrieval: %w", err)
 	}

@@ -2,8 +2,12 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 
+import 'package:byakugan/api/friend_client.dart';
+import 'package:byakugan/models/friend_request.dart';
+import 'package:byakugan/services/account_link_state.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/current_loc_cursor.dart';
+import 'package:byakugan/widgets/friend_request_modal.dart';
 import 'package:byakugan/widgets/radar_range_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -74,6 +78,13 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   );
   final _client = PingClient(baseUrl: apiBaseUrl);
   final _scanClient = ScanClient(baseUrl: apiBaseUrl);
+  final _friendClient = FriendClient(baseUrl: apiBaseUrl);
+
+  Timer? _friendPoll;
+  DateTime? _friendPollUntil;
+  List<FriendRequest> _friendRequests = const [];
+  AppLifecycleListener? _lifecycle;
+  bool _friendPromptShown = false;
 
   var _mapReady = false;
   var _didAutoCenter = false;
@@ -115,6 +126,11 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: _resumeFriendPoll,
+      onPause: () => _friendPoll?.cancel(),
+      onHide: () => _friendPoll?.cancel(),
+    );
     LocationState.permission.addListener(_onLocationSignal);
     LocationState.deviceLocationOn.addListener(_onLocationSignal);
     _loadStart();
@@ -126,6 +142,10 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _citySelectorTimer?.cancel();
     _currentLocSub?.cancel();
     _moveAnim.dispose();
+
+    // Friendpoll
+    _friendPoll?.cancel();
+    _lifecycle?.dispose();
 
     _bubbleCurve.dispose();
     _bubbleAnim.dispose();
@@ -150,6 +170,65 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       if (mounted && _bubbleAnim.isDismissed) {
         setState(() => _tapped = null);
       }
+    });
+  }
+
+  // Friendpoll
+  Future<void> pollForFriends() async {
+    await AccountLinkState.refresh();
+    if (!AccountLinkState.isLinked) return;
+
+    final token = await IdentityService().token();
+    if (token == null) return;
+
+    _friendPollUntil = DateTime.now().add(const Duration(minutes: 5));
+    _armFriendPoll(token);
+  }
+
+  void _armFriendPoll(String token) {
+    _friendPoll?.cancel();
+    _pollFriends(token);
+    _friendPoll = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollFriends(token),
+    );
+  }
+
+  Future<void> _pollFriends(String token) async {
+    final until = _friendPollUntil;
+    if (until == null || !DateTime.now().isBefore(until)) {
+      _friendPoll?.cancel();
+      return;
+    }
+
+    final list = await _friendClient.pending(token);
+    if (list == null || !mounted) return;
+
+    if (list.length != _friendRequests.length ||
+        !list.every(
+          (r) => _friendRequests.any(
+            (e) => e.id == r.id && e.otherAccepted == r.otherAccepted,
+          ),
+        )) {
+      setState(() => _friendRequests = list);
+    }
+
+    if (_friendRequests.isNotEmpty && !_friendPromptShown && mounted) {
+      // _friendPromptShown = true;
+      // unawaited(
+      //   _friendRequests.length == 1
+      //       ? showFriendRequest(context, _friendRequests.first)
+      //       : showFriendRequests(context, _friendRequests),
+      // );
+    }
+  }
+
+  void _resumeFriendPoll() {
+    final until = _friendPollUntil;
+    if (until == null || !DateTime.now().isBefore(until)) return;
+
+    IdentityService().token().then((t) {
+      if (t != null && mounted) _armFriendPoll(t);
     });
   }
 
@@ -506,6 +585,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
       _mapController.move(LatLng(p.lat, p.lng), 18);
       await _refresh();
+      unawaited(pollForFriends());
     } on PingCooldownException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(

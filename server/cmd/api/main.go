@@ -229,6 +229,7 @@ func main() {
 	// Friends !
 	mux.HandleFunc("POST /make-friend/{id}/accept", srv.handleFriendAccept)
 	mux.HandleFunc("POST /make-friend/{id}/decline", srv.handleFriendDecline)
+	mux.HandleFunc("POST /make-friend/{id}/dismiss", srv.handleFriendDismiss)
 	mux.HandleFunc("GET /friend-requests", srv.handleFriendRequests)
 
 	// Geocoding stuff

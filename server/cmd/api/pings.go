@@ -123,14 +123,17 @@ func (s *yekeServer) handlePingList(w http.ResponseWriter, r *http.Request) {
 		since = t
 	}
 
-	pings, err := s.store.PingsInBBox(r.Context(), b.minLat, b.minLng, b.maxLat, b.maxLng, since, store.PingMaxResults)
+	me, ok := s.userHasSession(w, r)
+	if !ok {
+		return
+	}
+
+	pings, err := s.store.PingsInBBox(r.Context(), b.minLat, b.minLng, b.maxLat, b.maxLng, since, store.PingMaxResults, me)
 	if err != nil {
 		log.Printf("%v", err)
 		http.Error(w, "could not load pings right now", http.StatusServiceUnavailable)
 		return
 	}
-
-	me := s.userID(r)
 
 	items := make([]pingItem, 0, len(pings))
 	for _, p := range pings {

@@ -14,16 +14,55 @@ const FriendRadiusM = 50.0
 
 var (
 	ErrNoNewFriendFound = errors.New("no friend connections found")
-	ErrImposter         = errors.New("no matching ID found")
+	ErrImpostor         = errors.New("no matching ID found")
 	ErrFriendReqExpired = errors.New("friend request expired")
 	ErrReqDecided       = errors.New("friend request already accepted / declined")
 	ErrNotRegistered    = errors.New("anonymous users cannot add friends")
+)
+
+type FriendStatus string
+
+const (
+	FriendPending       FriendStatus = "pending"
+	FriendOtherAccepted FriendStatus = "other_accepted"
+	FriendWaiting       FriendStatus = "waiting"
+	FriendExpired       FriendStatus = "expired"
 )
 
 type FriendDetails struct {
 	UserID    string
 	Handle    string
 	AvatarURL string
+}
+
+type FriendRequest struct {
+	ID            string
+	Other         FriendDetails
+	OtherAccepted bool
+	Area          string
+	Status        string
+	DistanceM     float64
+	MatchCount    int
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
+type FriendCardItem struct {
+	FriendRequest
+	Status FriendStatus
+}
+
+func friendStatus(mine, theirs *time.Time, expires, now time.Time) FriendStatus {
+	switch {
+	case now.After(expires):
+		return FriendExpired
+	case mine != nil:
+		return FriendWaiting
+	case theirs != nil:
+		return FriendOtherAccepted
+	default:
+		return FriendPending
+	}
 }
 
 func (s *Store) MatchFriends(ctx context.Context, me, pingID string, lat, lng float64) (int, error) {
@@ -108,7 +147,13 @@ const matchFriendsSQL = `
 								THEN NULL ELSE potential_friends.a_declined_at END,
 		b_declined_at	= CASE WHEN potential_friends.a_expires_at < now()
 								AND potential_friends.b_expires_at < now()
-								THEN NULL ELSE potential_friends.b_declined_at END;
+								THEN NULL ELSE potential_friends.b_declined_at END,
+		a_dismissed_at	= CASE WHEN potential_friends.a_expires_at < now()
+								AND potential_friends.b_expires_at < now()
+								THEN NULL ELSE potential_friends.a_dismissed_at END,
+		b_dismissed_at	= CASE WHEN potential_friends.a_expires_at < now()
+								AND potential_friends.b_expires_at < now()
+								THEN NULL ELSE potential_friends.b_dismissed_at END;
 `
 
 const getPotentialFriendsSQL = `
@@ -133,17 +178,28 @@ const acceptFriend_BSQL = `
 `
 
 const declineFriend_ASQL = `
-	UPDATE potential_friends SET a_declined_at = now() WHERE id = $1;
+	UPDATE potential_friends 
+	SET a_declined_at = now(), a_dismissed_at = COALESCE(a_dismissed_at, now()) 
+	WHERE id = $1;
 `
 
 const declineFriend_BSQL = `
-	UPDATE potential_friends SET b_declined_at = now() WHERE id = $1;
+	UPDATE potential_friends 
+	SET b_declined_at = now(), b_dismissed_at = COALESCE(b_dismissed_at, now()) 
+	WHERE id = $1;
 `
 
 const upsertFriendSQL = `
 	INSERT INTO friends (acq_a, acq_b) VALUES ($1, $2)
 	ON CONFLICT (acq_a, acq_b) DO UPDATE SET created_at = friends.created_at
 	RETURNING id;
+`
+
+const retireCardSQL = `
+	UPDATE potential_friends
+	SET a_dismissed_at = COALESCE(a_dismissed_at, now()),
+		b_dismissed_at = COALESCE(b_dismissed_at, now())
+	WHERE id = $1;
 `
 
 const makeFriendPingSQL = `
@@ -176,7 +232,7 @@ func (s *Store) AcceptFriend(ctx context.Context, me, id string) (string, error)
 	// is the user entering this DB tx acq A or B ? No bad liars
 	iAmA := me == acqA
 	if !iAmA && me != acqB {
-		return "", ErrImposter
+		return "", ErrImpostor
 	}
 
 	myExp, myAccept, myDecline := aExp, aAccept, aDecl
@@ -247,7 +303,7 @@ func (s *Store) DeclineFriend(ctx context.Context, me, id string) error {
 
 	iAmA := me == acqA
 	if !iAmA && me != acqB {
-		return ErrImposter
+		return ErrImpostor
 	}
 
 	myExp, myAcc, myDec := aExp, aAccept, aDecl
@@ -284,8 +340,9 @@ const pendingFriendSQL = `
 		CASE WHEN p.acq_a = $1::uuid THEN p.ping_b ELSE p.ping_a END AS other_ping,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_expires_at ELSE p.b_expires_at END AS my_expires,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_accepted_at ELSE p.b_accepted_at END AS my_accept,
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_dismissed_at ELSE p.b_dismissed_at END AS my_dismissed
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_declined_at ELSE p.b_declined_at END AS my_decline,
-		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept
+		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept,
 		FROM potential_friends p
 		WHERE p.acq_a = $1::uuid OR p.acq_b = $1::uuid
 	)
@@ -299,19 +356,28 @@ const pendingFriendSQL = `
 	WHERE now() < m.my_expires
 		AND m.my_accept IS NULL
 		AND m.my_decline IS NULL
+		AND m.my_dismissed IS NULL
 	ORDER BY m.my_expires
 	LIMIT 20;
 `
 
-type FriendRequest struct {
-	ID            string
-	Other         FriendDetails
-	OtherAccepted bool
-	Area          string
-	DistanceM     float64
-	MatchCount    int
-	CreatedAt     time.Time
-	ExpiresAt     time.Time
+const dismissFriendSQL = `
+	UPDATE potential_friends SET
+		a_dismissed_at = CASE WHEN acq_a = $2::uuid AND a_dismissed_at IS NULL
+								THEN now() ELSE a_dismissed_at END,
+		b_dismissed_at = CASE WHEN acq_b = $2::uuid AND b_dismissed_at END
+	WHERE id = $1 AND (acq_a = $2::uuid OR acq_b = $2::uuid);
+`
+
+func (s *Store) DismissFriend(ctx context.Context, id, me string) error {
+	tag, err := s.pool.Exec(ctx, dismissFriendSQL, id, me)
+	if err != nil {
+		return fmt.Errorf("[friend] dismiss %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoNewFriendFound
+	}
+	return nil
 }
 
 func (s *Store) PendingFriends(ctx context.Context, me string) ([]FriendRequest, error) {
@@ -332,6 +398,56 @@ func (s *Store) PendingFriends(ctx context.Context, me string) ([]FriendRequest,
 			return nil, fmt.Errorf("[friend] scan: %w", err)
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+const friendCardsSQL = `
+	WITH mine AS (
+		SELECT p.id, p.distance_m, p.match_count, p.created_at,
+		CASE WHEN p.acq_a = $1::uuid THEN p.acq_b ELSE p.acq_a END AS other_id,
+		CASE WHEN p.acq_a = $1::uuid THEN p.ping_b ELSE p.ping_a END AS other_ping,
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_expires_at ELSE p.b_expires_at END AS my_expires,
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_dismissed_at ELSE p.b_dismissed_at END AS my_dismissed
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_accepted_at ELSE p.b_accepted_at END AS mine_accept,
+		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept,
+		FROM potential_friends p
+		WHERE p.acq_a = $1::uuid OR p.acq_b = $1::uuid
+	)
+	SELECT m.id, m.distance_m, m.match_count, m.created_at, m.my_expires,
+		(m.other_accept IS NOT NULL) AS other_accepted,
+		m.other_id, ou.handle, ou.avatar_url, COALESCE(pg.area, ''),
+		m.mine_accept, m.other_accept
+	FROM mine m
+	JOIN users ou ON ou.id = m.other_id
+	LEFT JOIN pings pg ON pg.id = m.other_ping
+	WHERE m.my_dismissed IS NULL
+	ORDER BY (m.my_expires > now()) DESC, m.my_expires ASC
+	LIMIT 50;
+`
+
+func (s *Store) FriendInbox(ctx context.Context, me string) ([]FriendCardItem, error) {
+	rows, err := s.pool.Query(ctx, friendCardsSQL, me)
+	if err != nil {
+		return nil, fmt.Errorf("[friend] inbox: %w", err)
+	}
+	defer rows.Close()
+
+	now := time.Now()
+	var out []FriendCardItem
+	for rows.Next() {
+		var item FriendCardItem
+		var mineAccept, otherAccept *time.Time
+		if err := rows.Scan(
+			&item.ID, &item.DistanceM, &item.MatchCount, &item.CreatedAt,
+			&item.ExpiresAt, &item.OtherAccepted, &item.Other.UserID,
+			&item.Other.Handle, &item.Other.AvatarURL, &item.Area,
+			&mineAccept, &otherAccept,
+		); err != nil {
+			return nil, fmt.Errorf("[friend] inbox scan: %w", err)
+		}
+		item.Status = friendStatus(mineAccept, otherAccept, item.ExpiresAt, now)
+		out = append(out, item)
 	}
 	return out, rows.Err()
 }
