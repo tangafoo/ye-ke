@@ -10,7 +10,7 @@ import '../theme/ye_ke.dart';
 ///
 /// Must be the LAST child of a Stack with a bounded height, or later siblings
 /// paint over the blur.
-class BottomPeekSheet extends StatelessWidget {
+class BottomPeekSheet extends StatefulWidget {
   const BottomPeekSheet({
     super.key,
     required this.children,
@@ -30,13 +30,51 @@ class BottomPeekSheet extends StatelessWidget {
   final double bottomPad;
 
   @override
+  State<BottomPeekSheet> createState() => _BottomPeekSheetState();
+}
+
+class _BottomPeekSheetState extends State<BottomPeekSheet> {
+  final _contentKey = GlobalKey();
+  double? _contentRatio;
+
+  @override
+  void didUpdateWidget(covariant BottomPeekSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.children, widget.children)) {
+      _measureAfterFrame();
+    }
+  }
+
+  void _measureAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+      final parent = context.findRenderObject() as RenderBox?;
+      if (box == null || parent == null || !box.hasSize || !parent.hasSize) {
+        return;
+      }
+      final available = parent.size.height - widget.bottomPad;
+      if (available <= 0) return;
+      final ratio = (box.size.height / available).clamp(
+        widget.initialHeight,
+        widget.maxHeight,
+      );
+      if (_contentRatio == null || (ratio - _contentRatio!).abs() > 0.001) {
+        setState(() => _contentRatio = ratio);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    _measureAfterFrame();
+
     return Padding(
-      padding: EdgeInsets.only(bottom: bottomPad),
+      padding: EdgeInsets.only(bottom: widget.bottomPad),
       child: DraggableScrollableSheet(
-        minChildSize: minHeight,
-        initialChildSize: initialHeight,
-        maxChildSize: maxHeight,
+        minChildSize: widget.minHeight,
+        initialChildSize: widget.initialHeight,
+        maxChildSize: _contentRatio ?? widget.maxHeight,
         snap: true,
         builder: (context, scrollController) {
           return ClipRRect(
@@ -50,9 +88,14 @@ class BottomPeekSheet extends StatelessWidget {
                     top: BorderSide(color: YeKe.glow.withValues(alpha: 0.2)),
                   ),
                 ),
-                child: ListView(
+                child: SingleChildScrollView(
                   controller: scrollController,
-                  children: children,
+                  child: Column(
+                    key: _contentKey,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: widget.children,
+                  ),
                 ),
               ),
             ),

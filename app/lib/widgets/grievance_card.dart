@@ -43,6 +43,8 @@ class _GrievanceCardState extends State<GrievanceCard>
   ModalRoute<dynamic>? _route;
   Animation<double>? _routeAnimation;
 
+  bool _bgReady = false;
+
   /// Whether the below-panel scroll arrow should show. Owned here (the arrow
   /// lives outside the panel's clip); the menu drives it from scroll state.
   final ValueNotifier<bool> _arrow = ValueNotifier<bool>(false);
@@ -79,6 +81,19 @@ class _GrievanceCardState extends State<GrievanceCard>
     _route = route;
     _routeAnimation = route?.secondaryAnimation;
     _routeAnimation?.addListener(_onRouteCovered);
+    _warmBackground();
+  }
+
+  void _warmBackground() {
+    if (_bgReady) return;
+
+    precacheImage(AssetImage(widget.backgroundAsset), context)
+        .then((_) {
+          if (mounted) setState(() => _bgReady = true);
+        })
+        .catchError((Object _) {
+          if (mounted) setState(() => _bgReady = true);
+        });
   }
 
   /// A pushed route (the report form) covers this card, but the card stays
@@ -245,55 +260,60 @@ class _GrievanceCardState extends State<GrievanceCard>
                   fit: BoxFit.cover,
                 ),
               ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(16, 24, 16, 16),
-                    child: Text(
-                      widget.title,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: YeKe.dusky,
-                        letterSpacing: 2,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        fontFamily: 'Chelsea',
+              child: AnimatedOpacity(
+                opacity: _bgReady ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(16, 24, 16, 16),
+                      child: Text(
+                        widget.title,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: YeKe.dusky,
+                          letterSpacing: 2,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'Chelsea',
+                        ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    right: 12,
-                    bottom: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: widget.title == 'GRIEVANCE'
-                                  ? YeKe.astroboy.withValues(alpha: 0.7)
-                                  : YeKe.stand.withValues(alpha: 0.8),
-                              shape: BoxShape.circle,
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Stack(
+                          alignment: Alignment.bottomRight,
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: widget.title == 'GRIEVANCE'
+                                    ? YeKe.astroboy.withValues(alpha: 0.7)
+                                    : YeKe.stand.withValues(alpha: 0.8),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const SizedBox(width: 33, height: 33),
                             ),
-                            child: const SizedBox(width: 33, height: 33),
-                          ),
-                          Text(
-                            '+1',
-                            style: const TextStyle(
-                              fontSize: 22,
-                              color: YeKe.night,
-                              fontFamily: 'Faculty',
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 5,
+                            Text(
+                              '+1',
+                              style: const TextStyle(
+                                fontSize: 22,
+                                color: YeKe.night,
+                                fontFamily: 'Faculty',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 5,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

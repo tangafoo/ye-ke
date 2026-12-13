@@ -47,9 +47,17 @@ class _AskBarState extends State<AskBar> {
                   controller: _controller,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _submit(),
-                  style: const TextStyle(color: YeKe.night, fontSize: 12),
+                  style: const TextStyle(color: YeKe.night, fontSize: 14),
                   cursorColor: YeKe.rotom,
                   decoration: InputDecoration(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    suffixIconConstraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     suffixIcon: ValueListenableBuilder(
                       valueListenable: _controller,
                       builder: (context, value, _) => value.text.isEmpty
@@ -61,15 +69,13 @@ class _AskBarState extends State<AskBar> {
                                 color: YeKe.leather,
                               ),
                               onPressed: _controller.clear,
+                              style: IconButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                             ),
                     ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(6),
-                        topRight: Radius.circular(6),
-                        bottomLeft: Radius.circular(6),
-                        bottomRight: Radius.circular(6),
-                      ),
+                      borderRadius: BorderRadius.circular(22),
                       borderSide: BorderSide.none,
                     ),
                     filled: true,
@@ -77,18 +83,28 @@ class _AskBarState extends State<AskBar> {
                     hintText: widget.hint,
                     hintStyle: const TextStyle(
                       color: YeKe.leather,
-                      fontSize: 15,
+                      fontSize: 14,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 10),
               GestureDetector(
                 onTap: _submit,
                 child: Container(
                   height: 50,
-                  width: 60,
-                  decoration: BoxDecoration(color: YeKe.rotom),
+                  padding: EdgeInsets.symmetric(horizontal: 11),
+                  decoration: BoxDecoration(
+                    boxShadow: [
+                      BoxShadow(
+                        blurRadius: 6,
+                        offset: Offset(0, 6),
+                        blurStyle: BlurStyle.inner,
+                      ),
+                    ],
+                    borderRadius: BorderRadius.circular(12),
+                    color: YeKe.rotom,
+                  ),
                   alignment: Alignment.center,
                   child: widget.useIcon!
                       ? Icon(Icons.message, color: YeKe.white)
@@ -96,8 +112,10 @@ class _AskBarState extends State<AskBar> {
                           "Check",
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Faculty',
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'Chelsea',
+                            letterSpacing: 1.2,
+                            color: Colors.white,
                           ),
                         ),
                 ),

@@ -157,7 +157,14 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
-    final busy = showBusyModal(context, label: 'Finding out');
+    final busy = showBusyModal(
+      context,
+      labels: const [
+        'Laying wire...',
+        'Calculating location...',
+        'Setting up form...',
+      ],
+    );
 
     Position? pos;
     try {
@@ -298,12 +305,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      const YeKeBrain(width: 120),
+                                      const YeKeBrain(width: 110),
                                       Transform.rotate(
                                         angle: 0.16,
                                         child: Image.asset(
                                           'assets/images/chat-descriptor-pic.webp',
-                                          width: 80,
+                                          width: 70,
                                         ),
                                       ),
                                     ],
@@ -389,7 +396,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
                           const SizedBox(height: 16),
                           AskBar(
-                            hint: "Write a scenario to find a law...",
+                            hint: "Write a scenario, find a law...",
                             onSubmit: _ask,
                           ),
                         ],
@@ -425,34 +432,6 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                               child: Text(
                                 "Urgent Mode",
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Color(0xFF000000),
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                boxShadow: [
-                                  BoxShadow(
-                                    blurRadius: 6,
-                                    offset: Offset(0, 6),
-                                    blurStyle: BlurStyle.inner,
-                                  ),
-                                ],
-                                borderRadius: BorderRadius.circular(12),
-                                color: YeKe.rotom,
-                              ),
-                              child: Text(
-                                "Voice Mode",
                                 style: TextStyle(
                                   fontSize: 18,
                                   color: Color(0xFF000000),
