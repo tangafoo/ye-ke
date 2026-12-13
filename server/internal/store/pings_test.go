@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -129,5 +130,50 @@ func TestPingsInBBoxKeepsWindowAndBox(t *testing.T) {
 	}
 	if len(list) != 1 || list[0].UserID != me {
 		t.Errorf("got %d pings, want only mine (friend is old and far)", len(list))
+	}
+}
+
+// The ping vocabulary is 'graff' and 'activity'. A stale client (or an old
+// binary) sending 'roadblock' must be refused loudly, not stored as a kind the
+// map can never render.
+func TestAddPingKindVocabulary(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+
+	for _, kind := range []string{"graff", "activity"} {
+		u := mkUser(t, st, true)
+		p, err := st.AddPing(ctx, u, kind, 3.1665, 101.6575, "", "")
+		if err != nil {
+			t.Fatalf("AddPing(%q): %v", kind, err)
+		}
+		if p.Kind != kind {
+			t.Errorf("stored kind = %q, want %q", p.Kind, kind)
+		}
+	}
+
+	u := mkUser(t, st, true)
+	if _, err := st.AddPing(ctx, u, "roadblock", 3.1, 101.6, "", ""); !errors.Is(err, ErrPingKindInvalid) {
+		t.Errorf("AddPing(roadblock) = %v, want ErrPingKindInvalid", err)
+	}
+}
+
+// One ping every three minutes per user: the second write is refused rather
+// than silently rate-limited by the map.
+func TestAddPingCooldown(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+
+	u := mkUser(t, st, true)
+	if _, err := st.AddPing(ctx, u, "graff", 3.1665, 101.6575, "", ""); err != nil {
+		t.Fatalf("first ping: %v", err)
+	}
+	if _, err := st.AddPing(ctx, u, "graff", 3.1666, 101.6576, "", ""); !errors.Is(err, ErrPingCooldown) {
+		t.Errorf("second ping = %v, want ErrPingCooldown", err)
+	}
+
+	// A different user is unaffected.
+	other := mkUser(t, st, true)
+	if _, err := st.AddPing(ctx, other, "activity", 3.1665, 101.6575, "", ""); err != nil {
+		t.Errorf("other user's first ping: %v", err)
 	}
 }

@@ -7,7 +7,11 @@ import '../models/ping_option.dart';
 import '../services/yeke_overlay.dart';
 import '../theme/breakpoints.dart';
 
-void showPingPicker(BuildContext context, {Future<String?>? area}) {
+void showPingPicker(
+  BuildContext context, {
+  Future<String?>? area,
+  required ValueChanged<PingOption> onPick,
+}) {
   final barHeight = kBottomBarHeight + MediaQuery.viewPaddingOf(context).bottom;
 
   YekeOverlay.show(
@@ -18,7 +22,7 @@ void showPingPicker(BuildContext context, {Future<String?>? area}) {
           padding: EdgeInsets.fromLTRB(12, 0, 12, barHeight + 12),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: ContentWidth.chat),
-            child: _PingPickerSheet(area: area),
+            child: _PingPickerSheet(area: area, onPick: onPick),
           ),
         ),
       ),
@@ -27,9 +31,10 @@ void showPingPicker(BuildContext context, {Future<String?>? area}) {
 }
 
 class _PingPickerSheet extends StatelessWidget {
-  const _PingPickerSheet({this.area});
+  const _PingPickerSheet({this.area, required this.onPick});
 
   final Future<String?>? area;
+  final ValueChanged<PingOption> onPick;
 
   @override
   Widget build(BuildContext context) {
@@ -59,14 +64,20 @@ class _PingPickerSheet extends StatelessWidget {
               Expanded(
                 child: _PingTile(
                   option: kPingOptions[0],
-                  onTap: YekeOverlay.dismiss,
+                  onTap: () {
+                    onPick(kPingOptions[0]);
+                    YekeOverlay.dismiss();
+                  },
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _PingTile(
                   option: kPingOptions[1],
-                  onTap: YekeOverlay.dismiss,
+                  onTap: () {
+                    onPick(kPingOptions[1]);
+                    YekeOverlay.dismiss();
+                  },
                 ),
               ),
             ],

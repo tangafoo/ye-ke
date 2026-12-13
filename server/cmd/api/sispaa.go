@@ -106,7 +106,7 @@ func (s *yekeServer) handleGrievanceBegin(w http.ResponseWriter, r *http.Request
 	// the enforcement that can't be bypassed by calling the API directly.
 	prof, err := s.store.Profile(r.Context(), uid)
 	if err != nil || prof.Handle == "" {
-		http.Error(w, "link an account (handle + password) to submit a grievance", http.StatusUnauthorized)
+		http.Error(w, "link an account (handle + password) or sign in", http.StatusUnauthorized)
 		return
 	}
 	now := time.Now()

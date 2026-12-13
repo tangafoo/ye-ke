@@ -7,7 +7,6 @@ import 'package:byakugan/services/notification_state.dart';
 import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
-import 'package:byakugan/widgets/bottom_peek_sheet.dart';
 import 'package:byakugan/widgets/link_account_modal.dart';
 import 'package:byakugan/widgets/sign_in_modal.dart';
 import 'package:byakugan/widgets/sign_out_modal.dart';
@@ -1081,6 +1080,121 @@ class _ProfileScreenState extends State<ProfileScreen>
                                             ],
                                           ),
 
+                                          ValueListenableBuilder<bool?>(
+                                            valueListenable:
+                                                AccountLinkState.linked,
+                                            builder: (_, linked, _) {
+                                              if (linked ?? _linked) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              // Not linked: the first thing you can do.
+                                              return Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 14,
+                                                ),
+                                                child: Align(
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Container(
+                                                        color: YeKe.pancham
+                                                            .withValues(
+                                                              alpha: 0.8,
+                                                            ),
+                                                        child: Padding(
+                                                          padding:
+                                                              EdgeInsetsGeometry.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2,
+                                                              ),
+                                                          child: TextButton(
+                                                            onPressed: () {
+                                                              showLinkAccountModal(
+                                                                context,
+                                                                behindBottomBar:
+                                                                    true,
+                                                              );
+                                                            },
+                                                            style: TextButton.styleFrom(
+                                                              visualDensity:
+                                                                  VisualDensity
+                                                                      .compact,
+                                                              tapTargetSize:
+                                                                  MaterialTapTargetSize
+                                                                      .shrinkWrap,
+                                                              alignment: Alignment
+                                                                  .centerLeft,
+                                                              minimumSize:
+                                                                  Size.zero,
+                                                              padding:
+                                                                  EdgeInsets
+                                                                      .zero,
+                                                            ),
+
+                                                            child: Text(
+                                                              'Link Account',
+                                                              style: TextStyle(
+                                                                fontFamily:
+                                                                    'Faculty',
+                                                                fontSize: 14,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                color:
+                                                                    YeKe.white,
+                                                                letterSpacing:
+                                                                    1.1,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      ClipPath(
+                                                        clipper:
+                                                            const _SlantRightClipper(
+                                                              8,
+                                                            ),
+                                                        child: Container(
+                                                          color: YeKe.stand
+                                                              .withValues(
+                                                                alpha: 0.85,
+                                                              ),
+                                                          child: Padding(
+                                                            padding:
+                                                                EdgeInsetsGeometry.fromLTRB(
+                                                                  6,
+                                                                  2,
+                                                                  12,
+                                                                  2,
+                                                                ),
+                                                            child: Text(
+                                                              'preserve your YeKe data',
+                                                              style: TextStyle(
+                                                                fontFamily:
+                                                                    'Faculty',
+                                                                fontSize: 12,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                color: YeKe.bg1,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+
                                           if (_pd != null && _pd!.hasAny) ...[
                                             const SizedBox(height: 14),
                                             Wrap(
@@ -1615,7 +1729,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                               ),
                                             ],
                                           ),
-                                          const SizedBox(height: 12),
+
                                           Wrap(
                                             alignment:
                                                 WrapAlignment.spaceBetween,
@@ -1738,15 +1852,19 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                               CrossAxisAlignment
                                                                   .start,
                                                           children: [
+                                                            const SizedBox(
+                                                              height: 12,
+                                                            ),
+
+                                                            // Sign-in flow.
                                                             Container(
-                                                              color: YeKe
-                                                                  .pancham
+                                                              color: YeKe.bg1
                                                                   .withValues(
                                                                     alpha: 0.8,
                                                                   ),
                                                               child: Padding(
                                                                 padding:
-                                                                    EdgeInsetsGeometry.symmetric(
+                                                                    const EdgeInsets.symmetric(
                                                                       horizontal:
                                                                           6,
                                                                       vertical:
@@ -1754,10 +1872,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                     ),
                                                                 child: TextButton(
                                                                   onPressed: () {
-                                                                    showLinkAccountModal(
+                                                                    showSignInModal(
                                                                       context,
                                                                       behindBottomBar:
                                                                           true,
+                                                                      onSignedIn:
+                                                                          _load,
                                                                     );
                                                                   },
                                                                   style: TextButton.styleFrom(
@@ -1776,17 +1896,13 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                         EdgeInsets
                                                                             .zero,
                                                                   ),
-
                                                                   child: Text(
-                                                                    'Link Account',
+                                                                    'Sign In',
                                                                     style: TextStyle(
                                                                       fontFamily:
                                                                           'Faculty',
                                                                       fontSize:
                                                                           14,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w800,
                                                                       color: YeKe
                                                                           .white,
                                                                       letterSpacing:
@@ -1795,39 +1911,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                                   ),
                                                                 ),
                                                               ),
-                                                            ),
-
-                                                            Container(
-                                                              color: YeKe.stand
-                                                                  .withValues(
-                                                                    alpha: 0.85,
-                                                                  ),
-                                                              child: Padding(
-                                                                padding:
-                                                                    EdgeInsetsGeometry.symmetric(
-                                                                      horizontal:
-                                                                          6,
-                                                                      vertical:
-                                                                          2,
-                                                                    ),
-                                                                child: Text(
-                                                                  'preserve your YeKe data',
-                                                                  style: TextStyle(
-                                                                    fontFamily:
-                                                                        'Faculty',
-                                                                    fontSize:
-                                                                        12,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w800,
-                                                                    color: YeKe
-                                                                        .bg1,
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ),
-                                                            const SizedBox(
-                                                              height: 12,
                                                             ),
                                                           ],
                                                         );
@@ -2058,65 +2141,26 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: isDesktop ? ContentWidth.chat : double.infinity,
-                ),
-                child: BottomPeekSheet(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 12, bottom: 12),
-                        child: Container(
-                          color: YeKe.pancham.withValues(alpha: 0.8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            child: TextButton(
-                              onPressed: () {
-                                showSignInModal(
-                                  context,
-                                  behindBottomBar: true,
-                                  onSignedIn: _load,
-                                );
-                              },
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                alignment: Alignment.centerLeft,
-                                minimumSize: Size.zero,
-                                padding: EdgeInsets.zero,
-                              ),
-                              child: Text(
-                                'Sign In',
-                                style: TextStyle(
-                                  fontFamily: 'Faculty',
-                                  fontSize: 14,
-                                  color: YeKe.white,
-                                  letterSpacing: 1.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
+}
+
+class _SlantRightClipper extends CustomClipper<Path> {
+  const _SlantRightClipper(this.slant);
+  final double slant;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(0, 0)
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width - slant, size.height)
+    ..lineTo(0, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(covariant _SlantRightClipper old) => old.slant != slant;
 }
 
 /// The empty state is the flower circle, not "nothing": the first-timer still

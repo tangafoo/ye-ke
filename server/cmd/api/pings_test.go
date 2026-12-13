@@ -19,7 +19,7 @@ func TestPingItemCarriesAreaPhotoAndRibbon(t *testing.T) {
 	p := store.Ping{
 		ID:           "ping-1",
 		UserID:       "user-1",
-		Kind:         "patrol",
+		Kind:         "activity",
 		Lat:          3.1665,
 		Lng:          101.6575,
 		Cell:         "w2839xb",

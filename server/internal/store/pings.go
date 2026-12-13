@@ -10,7 +10,7 @@ import (
 )
 
 var ErrPingCooldown = errors.New("ping cooldown active")
-var ErrPingKindInvalid = errors.New("kind must be 'roadblock' or 'patrol'")
+var ErrPingKindInvalid = errors.New("kind must be 'graff' or 'activity'")
 
 type Ping struct {
 	ID           string
@@ -29,7 +29,7 @@ type Ping struct {
 
 func (p Ping) isKindValid() bool {
 	switch p.Kind {
-	case "roadblock", "patrol":
+	case "graff", "activity":
 		return true
 	}
 	return false

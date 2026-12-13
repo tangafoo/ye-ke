@@ -411,7 +411,11 @@ class _AppShellState extends State<AppShell>
       await Future<void>.delayed(const Duration(milliseconds: 300));
 
       if (!mounted) return;
-      showPingPicker(context, area: area);
+      showPingPicker(
+        context,
+        area: area,
+        onPick: (option) => _mapKey.currentState?.publishPing(option.kind),
+      );
     });
   }
 

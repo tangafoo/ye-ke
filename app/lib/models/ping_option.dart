@@ -3,10 +3,12 @@ class PingOption {
     required this.id,
     required this.label,
     required this.frames,
+    required this.kind,
   });
 
   final String id;
   final String label;
+  final String kind;
   final List<String> frames;
 }
 
@@ -19,11 +21,13 @@ final kPingOptions = [
   PingOption(
     id: 'popo-ping',
     label: 'activity',
+    kind: 'activity',
     frames: _frames('popo-ping', 'popo-flame'),
   ),
   PingOption(
     id: 'graff-ping',
     label: 'graff',
+    kind: 'graff',
     frames: _frames('graff-ping', 'graff-ping'),
   ),
 ];

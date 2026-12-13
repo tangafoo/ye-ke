@@ -4,9 +4,10 @@ import 'dart:math' as math;
 
 import '../api/friend_client.dart';
 import '../models/friend_request.dart';
+import '../services/yeke_toast.dart';
 import '../services/account_link_state.dart';
 import '../theme/breakpoints.dart';
-import '../widgets/bottom_peek_sheet.dart';
+import '../widgets/ping_animation.dart';
 import '../widgets/current_loc_cursor.dart';
 import '../widgets/radar_range_slider.dart';
 import 'package:flutter/foundation.dart';
@@ -19,6 +20,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:country_flags/country_flags.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/ping_option.dart';
 import '../models/ping.dart';
 import '../widgets/radar_view.dart';
 import '../widgets/bottom_bar.dart';
@@ -79,7 +81,7 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             'User-Agent': 'Yeke/1.0 (+https://yeeeke.com; yeeee.ke@gmail.com)',
           },
   );
-  final _client = PingClient(baseUrl: apiBaseUrl);
+  final _pingClient = PingClient(baseUrl: apiBaseUrl);
   final _scanClient = ScanClient(baseUrl: apiBaseUrl);
   final _friendClient = FriendClient(baseUrl: apiBaseUrl);
 
@@ -156,6 +158,9 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     LocationState.permission.removeListener(_onLocationSignal);
     LocationState.deviceLocationOn.removeListener(_onLocationSignal);
 
+    _matchTicker?.cancel();
+    _matchFrame.dispose();
+
     super.dispose();
   }
 
@@ -195,6 +200,23 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       const Duration(seconds: 5),
       (_) => _pollFriends(token),
     );
+  }
+
+  final _matchFrame = ValueNotifier<int>(0);
+  Timer? _matchTicker;
+
+  void _syncMatchTicker() {
+    final needed = _pings.isNotEmpty;
+    if (needed && _matchTicker == null) {
+      _matchTicker = Timer.periodic(
+        const Duration(milliseconds: 83),
+        (_) => _matchFrame.value = (_matchFrame.value + 1) % 12,
+      );
+    } else if (!needed) {
+      _matchTicker?.cancel();
+      _matchTicker = null;
+      _matchFrame.value = 0;
+    }
   }
 
   Future<void> _pollFriends(String token) async {
@@ -554,48 +576,62 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _refresh() async {
     try {
       final token = await IdentityService().token();
-      final pings = await _client.inBounds(
+      final pings = await _pingClient.inBounds(
         _mapController.camera.visibleBounds,
         token: token,
       );
 
       if (!mounted) return;
-      _pings = pings;
+      setState(() => _pings = pings);
+      _syncMatchTicker();
     } catch (e) {
       debugPrint('refresh failed: $e');
     }
   }
 
-  // ignore: unused_element
-  Future<void> _ping() async {
-    // waiting for the ping UI
+  Future<void> publishPing(String kind) async {
     if (_busy) return;
     setState(() => _busy = true);
     HapticFeedback.mediumImpact();
 
     try {
       final token = await IdentityService().token();
-      if (token == null) return; //Save to local DB here
+      if (token == null) {
+        YekeToast.show(
+          'Bzzt some network config missing. Connect to the internet.',
+        );
+        return;
+      }
 
-      final pos = await Geolocator.getCurrentPosition();
-      final p = await _client.create(
-        kind: 'roadblock',
-        lat: pos.latitude,
-        lng: pos.longitude,
+      final fix = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+
+      final p = await _pingClient.create(
+        kind: kind,
+        lat: fix.latitude,
+        lng: fix.longitude,
         token: token,
       );
-      if (p == null || !mounted) return;
-
-      _mapController.move(LatLng(p.lat, p.lng), 18);
-      await _refresh();
-      unawaited(pollForFriends());
-    } on PingCooldownException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+      if (!mounted) return;
+      if (p == null) {
+        YekeToast.show('Yeke did not accept that ping.');
+        return;
       }
+
+      setState(() => _pings = [..._pings.where((e) => e.id != p.id), p]);
+      _animatedMove(LatLng(p.lat, p.lng), 18);
+      // The camera takes ~900 ms; refreshing now would read the OLD viewport
+      // and overwrite the optimistic marker with a list that can't contain it.
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 950), _refresh),
+      );
+    } on PingCooldownException catch (e) {
+      YekeToast.show(e.message);
     } catch (_) {
+      YekeToast.show('Could not drop that ping.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1288,6 +1324,29 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                                       '[tiles] ${tile.coordinates}: $error',
                                     ),
                               ),
+                              MarkerLayer(
+                                markers: [
+                                  for (final p in _pings)
+                                    Marker(
+                                      point: LatLng(p.lat, p.lng),
+                                      width: 44,
+                                      height: 56,
+                                      alignment: Alignment.bottomCenter,
+                                      child: IgnorePointer(
+                                        child: ValueListenableBuilder<int>(
+                                          valueListenable: _matchFrame,
+                                          builder: (_, frame, _) => PingFrame(
+                                            frames: p.kind == 'activity'
+                                                ? kPingOptions[0].frames
+                                                : kPingOptions[1].frames,
+                                            index: frame,
+                                            size: 44,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                               if (_currentLoc != null) ...[
                                 _RangePulseLayer(
                                   point: _currentLoc!,
@@ -1546,227 +1605,186 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             Positioned.fill(
               child: _radarPanel(succinctHeight, fullRadarHeight),
             ),
-            SafeArea(
-              top: false,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: isDesktop ? ContentWidth.chat : double.infinity,
-                  ),
-                  child: BottomPeekSheet(
-                    children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          // Breathing room inside the peek: the menu is
-                          // right-aligned, so the left inset is slack.
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Directionality(
-                                textDirection: TextDirection.rtl,
-                                child: MenuAnchor(
-                                  style: const MenuStyle(
-                                    backgroundColor: WidgetStatePropertyAll(
-                                      Colors.transparent,
-                                    ),
-                                    elevation: WidgetStatePropertyAll(0),
-                                    padding: WidgetStatePropertyAll(
-                                      EdgeInsets.zero,
-                                    ),
-                                  ),
-                                  builder: (context, controller, _) =>
-                                      FilledButton(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: YeKe.dusky,
-                                          elevation: 4,
-                                          shadowColor: Colors.black54,
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 2,
-                                          ),
-                                        ),
-                                        onPressed: () => controller.isOpen
-                                            ? controller.close()
-                                            : controller.open(),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              _city.label,
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
+            Positioned(
+              right: 12,
+              bottom:
+                  kBottomBarHeight +
+                  MediaQuery.viewPaddingOf(context).bottom +
+                  (isDesktop ? 12.0 : 32.0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: MenuAnchor(
+                      style: const MenuStyle(
+                        backgroundColor: WidgetStatePropertyAll(
+                          Colors.transparent,
+                        ),
+                        elevation: WidgetStatePropertyAll(0),
+                        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                      ),
+                      builder: (context, controller, _) => FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: YeKe.dusky,
+                          elevation: 4,
+                          shadowColor: Colors.black54,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                        ),
+                        onPressed: () => controller.isOpen
+                            ? controller.close()
+                            : controller.open(),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _city.label,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            const SizedBox(width: 10),
+                            CountryFlag.fromCountryCode(
+                              _city.countryCode,
+                              theme: const ImageTheme(width: 20, height: 14),
+                            ),
+                          ],
+                        ),
+                      ),
+                      menuChildren: [
+                        BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 4),
+                          child: ColoredBox(
+                            color: YeKe.night.withValues(alpha: 0.5),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final city in _City.values)
+                                      MenuItemButton(
+                                        onPressed: () => _jumpTo(city),
+                                        trailingIcon:
                                             CountryFlag.fromCountryCode(
-                                              _city.countryCode,
+                                              city.countryCode,
                                               theme: const ImageTheme(
-                                                width: 20,
+                                                width: 22,
                                                 height: 14,
                                               ),
                                             ),
-                                          ],
-                                        ),
+                                        child: Text(city.label),
                                       ),
-                                  menuChildren: [
-                                    BackdropFilter(
-                                      filter: ImageFilter.blur(
-                                        sigmaX: 12,
-                                        sigmaY: 4,
-                                      ),
-                                      child: ColoredBox(
-                                        color: YeKe.night.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          child: Directionality(
-                                            textDirection: TextDirection.ltr,
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.stretch,
-                                              children: [
-                                                for (final city in _City.values)
-                                                  MenuItemButton(
-                                                    onPressed: () =>
-                                                        _jumpTo(city),
-                                                    trailingIcon:
-                                                        CountryFlag.fromCountryCode(
-                                                          city.countryCode,
-                                                          theme:
-                                                              const ImageTheme(
-                                                                width: 22,
-                                                                height: 14,
-                                                              ),
-                                                        ),
-                                                    child: Text(city.label),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
-                              if (_currentLoc != null) ...[
-                                const SizedBox(width: 8),
-                                // Hide-on-move is parked: the peek doesn't move
-                                // with the map. To bring it back, wrap the
-                                // button in:
-                                //   IgnorePointer(
-                                //     ignoring: _dragRegistered,
-                                //     child: AnimatedOpacity(
-                                //       opacity: _dragRegistered ? 0 : 1,
-                                //       duration: const Duration(milliseconds: 700),
-                                //       curve: Curves.easeInOut,
-                                //       child: …,
-                                //     ),
-                                //   )
-                                FilledButton(
-                                  onPressed: _scanning ? null : _scanCurrentLoc,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: YeKe.rotom,
-                                    foregroundColor: YeKe.white,
-                                    disabledBackgroundColor: YeKe.dusky
-                                        .withValues(alpha: 0.5),
-                                    elevation: 4,
-                                    shadowColor: Colors.black54,
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 9,
-                                    ),
-                                    textStyle: const TextStyle(
-                                      fontSize: 14,
-                                      fontFamily: 'Chelsea',
-                                    ),
-                                  ),
-                                  child: _scanning
-                                      ? const SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: YeKe.white,
-                                          ),
-                                        )
-                                      : const Text('Scan'),
-                                ),
-                              ],
-                              const SizedBox(width: 8),
-                              ValueListenableBuilder<LocationPermission?>(
-                                valueListenable: LocationState.permission,
-                                builder: (context, permission, child) =>
-                                    ValueListenableBuilder<bool>(
-                                      valueListenable:
-                                          LocationState.deviceLocationOn,
-                                      builder: (context, deviceLocationOn, _) {
-                                        final granted = LocationState.isGranted(
-                                          permission,
-                                        );
-                                        final enabled =
-                                            granted && deviceLocationOn;
-                                        final live = _currentLoc != null;
-                                        final locating =
-                                            enabled && !live && _following;
-
-                                        final button = IconButton.filled(
-                                          onPressed: enabled
-                                              ? _centerOnMe
-                                              : null,
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: live
-                                                ? YeKe.astroboy
-                                                : YeKe.dusky,
-                                            disabledBackgroundColor: YeKe.dusky
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                          icon: locating
-                                              ? const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: YeKe.door,
-                                                      ),
-                                                )
-                                              : Icon(
-                                                  Icons.location_pin,
-                                                  color: live
-                                                      ? YeKe.night
-                                                      : YeKe.door.withValues(
-                                                          alpha: enabled
-                                                              ? 1
-                                                              : 0.5,
-                                                        ),
-                                                  size: 18,
-                                                ),
-                                        );
-
-                                        return enabled
-                                            ? button
-                                            : HoverTooltip(
-                                                title: 'No location enabled',
-                                                child: button,
-                                              );
-                                      },
-                                    ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  if (_currentLoc != null) ...[
+                    const SizedBox(width: 8),
+                    // Hide-on-move is parked: the peek doesn't move
+                    // with the map. To bring it back, wrap the
+                    // button in:
+                    //   IgnorePointer(
+                    //     ignoring: _dragRegistered,
+                    //     child: AnimatedOpacity(
+                    //       opacity: _dragRegistered ? 0 : 1,
+                    //       duration: const Duration(milliseconds: 700),
+                    //       curve: Curves.easeInOut,
+                    //       child: …,
+                    //     ),
+                    //   )
+                    FilledButton(
+                      onPressed: _scanning ? null : _scanCurrentLoc,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: YeKe.rotom,
+                        foregroundColor: YeKe.white,
+                        disabledBackgroundColor: YeKe.dusky.withValues(
+                          alpha: 0.5,
+                        ),
+                        elevation: 4,
+                        shadowColor: Colors.black54,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontFamily: 'Chelsea',
+                        ),
+                      ),
+                      child: _scanning
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: YeKe.white,
+                              ),
+                            )
+                          : const Text('Scan'),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  ValueListenableBuilder<LocationPermission?>(
+                    valueListenable: LocationState.permission,
+                    builder: (context, permission, child) =>
+                        ValueListenableBuilder<bool>(
+                          valueListenable: LocationState.deviceLocationOn,
+                          builder: (context, deviceLocationOn, _) {
+                            final granted = LocationState.isGranted(permission);
+                            final enabled = granted && deviceLocationOn;
+                            final live = _currentLoc != null;
+                            final locating = enabled && !live && _following;
+
+                            final button = IconButton.filled(
+                              onPressed: enabled ? _centerOnMe : null,
+                              style: IconButton.styleFrom(
+                                backgroundColor: live
+                                    ? YeKe.astroboy
+                                    : YeKe.dusky,
+                                disabledBackgroundColor: YeKe.dusky.withValues(
+                                  alpha: 0.5,
+                                ),
+                              ),
+                              icon: locating
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: YeKe.door,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.location_pin,
+                                      color: live
+                                          ? YeKe.night
+                                          : YeKe.door.withValues(
+                                              alpha: enabled ? 1 : 0.5,
+                                            ),
+                                      size: 18,
+                                    ),
+                            );
+
+                            return enabled
+                                ? button
+                                : HoverTooltip(
+                                    title: 'No location enabled',
+                                    child: button,
+                                  );
+                          },
+                        ),
+                  ),
+                ],
               ),
             ),
           ],

@@ -144,7 +144,7 @@ func mkPing(t *testing.T, st *Store, userID string, lat, lng float64, at time.Ti
 	var id string
 	err := st.pool.QueryRow(context.Background(),
 		`INSERT INTO pings (user_id, kind, lat, lng, cell, area, created_at)
-		 VALUES ($1, 'patrol', $2, $3, '', '', $4)
+		 VALUES ($1, 'activity', $2, $3, '', '', $4)
 		 RETURNING id`,
 		userID, lat, lng, at).Scan(&id)
 	if err != nil {
@@ -217,7 +217,7 @@ func TestAddPingStampsAreaAndPhoto(t *testing.T) {
 	})
 
 	withPhoto := mkUser(t, st, true)
-	p, err := st.AddPing(ctx, withPhoto, "patrol", 3.1665, 101.6575, cell, photoID)
+	p, err := st.AddPing(ctx, withPhoto, "activity", 3.1665, 101.6575, cell, photoID)
 	if err != nil {
 		t.Fatalf("AddPing with photo: %v", err)
 	}
@@ -255,7 +255,7 @@ func TestAddPingStampsAreaAndPhoto(t *testing.T) {
 
 	// No photo is a normal ping: empty strings, nil id, no error.
 	noPhoto := mkUser(t, st, true)
-	q, err := st.AddPing(ctx, noPhoto, "roadblock", 3.1666, 101.6576, "", "")
+	q, err := st.AddPing(ctx, noPhoto, "activity", 3.1666, 101.6576, "", "")
 	if err != nil {
 		t.Fatalf("AddPing without photo: %v", err)
 	}

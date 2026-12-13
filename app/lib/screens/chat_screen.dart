@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:byakugan/services/geo.dart';
-import 'package:byakugan/widgets/bottom_peek_sheet.dart';
 import 'package:byakugan/widgets/busy_modal.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -20,7 +19,6 @@ import '../widgets/ask_bar.dart';
 import '../theme/breakpoints.dart';
 import '../theme/sway.dart';
 import '../widgets/grievance_card.dart';
-import '../widgets/link_account_modal.dart';
 import '../widgets/live_pulse_dot.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -138,9 +136,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) return;
     if (!AccountLinkState.isLinked) {
       _showToast(
-        'Link your account to submit a grievance.',
-        actionLabel: 'Link',
-        onAction: () => showLinkAccountModal(context, behindBottomBar: true),
+        'Link or sign in your account first.',
+        actionLabel: 'Profile',
+        onAction: widget.onOpenProfile,
       );
       return;
     }
@@ -150,7 +148,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) return;
     if (!LocationState.granted || !LocationState.deviceLocationOn.value) {
       _showToast(
-        'Enable location to submit a grievance.',
+        'Turn location on to use this feature.',
         actionLabel: 'Profile',
         onAction: widget.onOpenProfile,
       );
@@ -401,47 +399,6 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                ),
-
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: isDesktop ? ContentWidth.chat : double.infinity,
-                    ),
-                    child: BottomPeekSheet(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                boxShadow: [
-                                  BoxShadow(
-                                    blurRadius: 6,
-                                    offset: Offset(0, 6),
-                                    blurStyle: BlurStyle.inner,
-                                  ),
-                                ],
-                                borderRadius: BorderRadius.circular(12),
-                                color: YeKe.stand,
-                              ),
-                              child: Text(
-                                "Urgent Mode",
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Color(0xFF000000),
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),

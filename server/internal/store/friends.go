@@ -340,9 +340,9 @@ const pendingFriendSQL = `
 		CASE WHEN p.acq_a = $1::uuid THEN p.ping_b ELSE p.ping_a END AS other_ping,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_expires_at ELSE p.b_expires_at END AS my_expires,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_accepted_at ELSE p.b_accepted_at END AS my_accept,
-		CASE WHEN p.acq_a = $1::uuid THEN p.a_dismissed_at ELSE p.b_dismissed_at END AS my_dismissed
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_dismissed_at ELSE p.b_dismissed_at END AS my_dismissed,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_declined_at ELSE p.b_declined_at END AS my_decline,
-		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept,
+		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept
 		FROM potential_friends p
 		WHERE p.acq_a = $1::uuid OR p.acq_b = $1::uuid
 	)
@@ -408,9 +408,9 @@ const friendCardsSQL = `
 		CASE WHEN p.acq_a = $1::uuid THEN p.acq_b ELSE p.acq_a END AS other_id,
 		CASE WHEN p.acq_a = $1::uuid THEN p.ping_b ELSE p.ping_a END AS other_ping,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_expires_at ELSE p.b_expires_at END AS my_expires,
-		CASE WHEN p.acq_a = $1::uuid THEN p.a_dismissed_at ELSE p.b_dismissed_at END AS my_dismissed
+		CASE WHEN p.acq_a = $1::uuid THEN p.a_dismissed_at ELSE p.b_dismissed_at END AS my_dismissed,
 		CASE WHEN p.acq_a = $1::uuid THEN p.a_accepted_at ELSE p.b_accepted_at END AS mine_accept,
-		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept,
+		CASE WHEN p.acq_a = $1::uuid THEN p.b_accepted_at ELSE p.a_accepted_at END AS other_accept
 		FROM potential_friends p
 		WHERE p.acq_a = $1::uuid OR p.acq_b = $1::uuid
 	)

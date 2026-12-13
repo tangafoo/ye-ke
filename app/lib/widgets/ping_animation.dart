@@ -48,3 +48,32 @@ class _PingAnimationState extends State<PingAnimation>
     );
   }
 }
+
+class PingFrame extends StatelessWidget {
+  const PingFrame({
+    super.key,
+    required this.frames,
+    required this.index,
+    this.size = 40,
+  });
+
+  final List<String> frames;
+  final int index;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (frames.isEmpty) return SizedBox.shrink();
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Image.asset(
+        frames[index % frames.length],
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        cacheWidth: (size * 2).round(),
+      ),
+    );
+  }
+}

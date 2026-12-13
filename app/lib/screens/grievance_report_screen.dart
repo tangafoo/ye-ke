@@ -217,7 +217,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
   Future<bool> _savePersonalData() async {
     final token = await _identity.token();
     if (token == null) {
-      _toast('Link your account to save personal data');
+      _toast('Link or sign in your account to save personal data');
       return false;
     }
     setState(() => _savingPersonal = true);
@@ -512,7 +512,7 @@ class _GrievanceReportScreenState extends State<GrievanceReportScreen> {
     final token = await _identity.token();
     if (token == null) {
       YekeToast.show(
-        'Link your account to submit a grievance',
+        'Link or sign in your account first',
         actionLabel: 'Link',
         onAction: () => showLinkAccountModal(context, behindBottomBar: true),
       );
