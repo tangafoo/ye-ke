@@ -1484,7 +1484,7 @@ class _ReportForm extends StatelessWidget {
       color: YeKe.cream.withValues(alpha: 0.95),
       border: Border(top: BorderSide(color: YeKe.rotom, width: 4)),
     ),
-    padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 24),
+    padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24),
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: ContentWidth.chat),

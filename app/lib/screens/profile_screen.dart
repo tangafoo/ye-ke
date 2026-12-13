@@ -7,6 +7,7 @@ import 'package:byakugan/services/notification_state.dart';
 import 'package:byakugan/services/quick_actions_service.dart';
 import 'package:byakugan/theme/breakpoints.dart';
 import 'package:byakugan/widgets/bottom_bar.dart';
+import 'package:byakugan/widgets/bottom_peek_sheet.dart';
 import 'package:byakugan/widgets/link_account_modal.dart';
 import 'package:byakugan/widgets/sign_in_modal.dart';
 import 'package:byakugan/widgets/sign_out_modal.dart';
@@ -706,9 +707,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                           // The padding goes on the outside so the Stack's origin IS the
                           // card's top-left corner. That way -24 really is -24 from the card.
                           child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isDesktop ? 32 : 16,
-                              vertical: 30,
+                            padding: EdgeInsets.fromLTRB(
+                              isDesktop ? 32 : 16,
+                              15,
+                              isDesktop ? 32 : 16,
+                              30,
                             ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -1826,63 +1829,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                             const SizedBox(
                                                               height: 12,
                                                             ),
-                                                            // Sign-in flow.
-                                                            Container(
-                                                              color: YeKe
-                                                                  .pancham
-                                                                  .withValues(
-                                                                    alpha: 0.8,
-                                                                  ),
-                                                              child: Padding(
-                                                                padding:
-                                                                    const EdgeInsets.symmetric(
-                                                                      horizontal:
-                                                                          6,
-                                                                      vertical:
-                                                                          2,
-                                                                    ),
-                                                                child: TextButton(
-                                                                  onPressed: () {
-                                                                    showSignInModal(
-                                                                      context,
-                                                                      behindBottomBar:
-                                                                          true,
-                                                                      onSignedIn:
-                                                                          _load,
-                                                                    );
-                                                                  },
-                                                                  style: TextButton.styleFrom(
-                                                                    visualDensity:
-                                                                        VisualDensity
-                                                                            .compact,
-                                                                    tapTargetSize:
-                                                                        MaterialTapTargetSize
-                                                                            .shrinkWrap,
-                                                                    alignment:
-                                                                        Alignment
-                                                                            .centerLeft,
-                                                                    minimumSize:
-                                                                        Size.zero,
-                                                                    padding:
-                                                                        EdgeInsets
-                                                                            .zero,
-                                                                  ),
-                                                                  child: Text(
-                                                                    'Sign In',
-                                                                    style: TextStyle(
-                                                                      fontFamily:
-                                                                          'Faculty',
-                                                                      fontSize:
-                                                                          14,
-                                                                      color: YeKe
-                                                                          .white,
-                                                                      letterSpacing:
-                                                                          1.1,
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ),
                                                           ],
                                                         );
                                                       }
@@ -2108,6 +2054,61 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                     ),
                   ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isDesktop ? ContentWidth.chat : double.infinity,
+                ),
+                child: BottomPeekSheet(
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 12, bottom: 12),
+                        child: Container(
+                          color: YeKe.pancham.withValues(alpha: 0.8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: TextButton(
+                              onPressed: () {
+                                showSignInModal(
+                                  context,
+                                  behindBottomBar: true,
+                                  onSignedIn: _load,
+                                );
+                              },
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                alignment: Alignment.centerLeft,
+                                minimumSize: Size.zero,
+                                padding: EdgeInsets.zero,
+                              ),
+                              child: Text(
+                                'Sign In',
+                                style: TextStyle(
+                                  fontFamily: 'Faculty',
+                                  fontSize: 14,
+                                  color: YeKe.white,
+                                  letterSpacing: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

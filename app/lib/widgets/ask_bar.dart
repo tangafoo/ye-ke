@@ -47,7 +47,7 @@ class _AskBarState extends State<AskBar> {
                   controller: _controller,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _submit(),
-                  style: const TextStyle(color: YeKe.night, fontSize: 15),
+                  style: const TextStyle(color: YeKe.night, fontSize: 12),
                   cursorColor: YeKe.rotom,
                   decoration: InputDecoration(
                     suffixIcon: ValueListenableBuilder(
@@ -93,9 +93,9 @@ class _AskBarState extends State<AskBar> {
                   child: widget.useIcon!
                       ? Icon(Icons.message, color: YeKe.white)
                       : const Text(
-                          "Ask",
+                          "Check",
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 14,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'Faculty',
                           ),

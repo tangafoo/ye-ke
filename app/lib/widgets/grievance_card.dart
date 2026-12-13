@@ -245,19 +245,55 @@ class _GrievanceCardState extends State<GrievanceCard>
                   fit: BoxFit.cover,
                 ),
               ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(16, 24, 16, 16),
-                child: Text(
-                  widget.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: YeKe.dusky,
-                    letterSpacing: 2,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'Chelsea',
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, 24, 16, 16),
+                    child: Text(
+                      widget.title,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: YeKe.dusky,
+                        letterSpacing: 2,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Chelsea',
+                      ),
+                    ),
                   ),
-                ),
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: widget.title == 'GRIEVANCE'
+                                  ? YeKe.astroboy.withValues(alpha: 0.7)
+                                  : YeKe.stand.withValues(alpha: 0.8),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const SizedBox(width: 33, height: 33),
+                          ),
+                          Text(
+                            '+1',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              color: YeKe.night,
+                              fontFamily: 'Faculty',
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

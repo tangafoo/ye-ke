@@ -13,7 +13,7 @@ class MenuItem {
 }
 
 const _menuItems = <MenuItem>[
-  MenuItem('Chat', 'assets/images/chat-icon.webp'),
+  MenuItem('Legal', 'assets/images/chat-icon.webp'),
   MenuItem('Map', 'assets/images/map-icon.webp'),
   MenuItem('Profile', 'assets/images/user-icon.webp'),
 ];

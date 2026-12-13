@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 
-import 'package:byakugan/api/friend_client.dart';
-import 'package:byakugan/models/friend_request.dart';
-import 'package:byakugan/services/account_link_state.dart';
-import 'package:byakugan/theme/breakpoints.dart';
-import 'package:byakugan/widgets/current_loc_cursor.dart';
-import 'package:byakugan/widgets/friend_request_modal.dart';
-import 'package:byakugan/widgets/radar_range_slider.dart';
+import '../api/friend_client.dart';
+import '../models/friend_request.dart';
+import '../services/account_link_state.dart';
+import '../theme/breakpoints.dart';
+import '../widgets/bottom_peek_sheet.dart';
+import '../widgets/current_loc_cursor.dart';
+import '../widgets/radar_range_slider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
@@ -72,9 +73,11 @@ class MapScreen extends StatefulWidget {
 class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _mapController = MapController();
   final _tileProvider = NetworkTileProvider(
-    headers: {
-      'User-Agent': 'Yeke/1.0 (+https://yeeeke.com; yeeee.ke@gmail.com)',
-    },
+    headers: kIsWeb
+        ? <String, String>{}
+        : <String, String>{
+            'User-Agent': 'Yeke/1.0 (+https://yeeeke.com; yeeee.ke@gmail.com)',
+          },
   );
   final _client = PingClient(baseUrl: apiBaseUrl);
   final _scanClient = ScanClient(baseUrl: apiBaseUrl);
@@ -1218,7 +1221,6 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // The first frame can arrive with a zero viewport; keep the slot positive
     // so the mini radar's square never gets a negative dimension.
     final isDesktop = Breakpoints.isDesktop(context);
-    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
     final fullRadarHeight = MediaQuery.sizeOf(context).height / 3;
     final succinctHeight = (fullRadarHeight / 4).clamp(64.0, double.infinity);
@@ -1538,160 +1540,164 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             ),
                           ),
                         ),
-                        Positioned(
-                          right: 12,
-                          // Clear the 64 px nav bar plus its indicator inset.
-                          bottom:
-                              kBottomBarHeight +
-                              bottomInset +
-                              (isDesktop ? 12.0 : 32.0),
+                      ],
+                    ),
+            ),
+            Positioned.fill(
+              child: _radarPanel(succinctHeight, fullRadarHeight),
+            ),
+            SafeArea(
+              top: false,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isDesktop ? ContentWidth.chat : double.infinity,
+                  ),
+                  child: BottomPeekSheet(
+                    children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          // Breathing room inside the peek: the menu is
+                          // right-aligned, so the left inset is slack.
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              IgnorePointer(
-                                ignoring: _dragRegistered,
-                                child: AnimatedOpacity(
-                                  opacity: _dragRegistered ? 0 : 1,
-                                  duration: const Duration(seconds: 1),
-                                  curve: Curves.decelerate,
-                                  child: Directionality(
-                                    textDirection: TextDirection.rtl,
-                                    child: MenuAnchor(
-                                      style: const MenuStyle(
-                                        backgroundColor: WidgetStatePropertyAll(
-                                          Colors.transparent,
+                              Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: MenuAnchor(
+                                  style: const MenuStyle(
+                                    backgroundColor: WidgetStatePropertyAll(
+                                      Colors.transparent,
+                                    ),
+                                    elevation: WidgetStatePropertyAll(0),
+                                    padding: WidgetStatePropertyAll(
+                                      EdgeInsets.zero,
+                                    ),
+                                  ),
+                                  builder: (context, controller, _) =>
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: YeKe.dusky,
+                                          elevation: 4,
+                                          shadowColor: Colors.black54,
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 2,
+                                          ),
                                         ),
-                                        elevation: WidgetStatePropertyAll(0),
-                                        padding: WidgetStatePropertyAll(
-                                          EdgeInsets.zero,
-                                        ),
-                                      ),
-                                      builder: (context, controller, _) =>
-                                          FilledButton(
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor: YeKe.dusky,
-                                              elevation: 4,
-                                              shadowColor: Colors.black54,
-                                              padding: EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 2,
+                                        onPressed: () => controller.isOpen
+                                            ? controller.close()
+                                            : controller.open(),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              _city.label,
+                                              style: const TextStyle(
+                                                fontSize: 13,
                                               ),
                                             ),
-                                            onPressed: () => controller.isOpen
-                                                ? controller.close()
-                                                : controller.open(),
-                                            child: Row(
+                                            const SizedBox(width: 10),
+                                            CountryFlag.fromCountryCode(
+                                              _city.countryCode,
+                                              theme: const ImageTheme(
+                                                width: 20,
+                                                height: 14,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  menuChildren: [
+                                    BackdropFilter(
+                                      filter: ImageFilter.blur(
+                                        sigmaX: 12,
+                                        sigmaY: 4,
+                                      ),
+                                      child: ColoredBox(
+                                        color: YeKe.night.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          child: Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Column(
                                               mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
                                               children: [
-                                                Text(
-                                                  _city.label,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
+                                                for (final city in _City.values)
+                                                  MenuItemButton(
+                                                    onPressed: () =>
+                                                        _jumpTo(city),
+                                                    trailingIcon:
+                                                        CountryFlag.fromCountryCode(
+                                                          city.countryCode,
+                                                          theme:
+                                                              const ImageTheme(
+                                                                width: 22,
+                                                                height: 14,
+                                                              ),
+                                                        ),
+                                                    child: Text(city.label),
                                                   ),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                CountryFlag.fromCountryCode(
-                                                  _city.countryCode,
-                                                  theme: const ImageTheme(
-                                                    width: 20,
-                                                    height: 14,
-                                                  ),
-                                                ),
                                               ],
                                             ),
                                           ),
-                                      menuChildren: [
-                                        BackdropFilter(
-                                          filter: ImageFilter.blur(
-                                            sigmaX: 12,
-                                            sigmaY: 4,
-                                          ),
-                                          child: ColoredBox(
-                                            color: YeKe.night.withValues(
-                                              alpha: 0.5,
-                                            ),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 8,
-                                                  ),
-                                              child: Directionality(
-                                                textDirection:
-                                                    TextDirection.ltr,
-                                                child: Column(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment
-                                                          .stretch,
-                                                  children: [
-                                                    for (final city
-                                                        in _City.values)
-                                                      MenuItemButton(
-                                                        onPressed: () =>
-                                                            _jumpTo(city),
-                                                        trailingIcon:
-                                                            CountryFlag.fromCountryCode(
-                                                              city.countryCode,
-                                                              theme:
-                                                                  const ImageTheme(
-                                                                    width: 22,
-                                                                    height: 14,
-                                                                  ),
-                                                            ),
-                                                        child: Text(city.label),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
                                         ),
-                                      ],
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ),
                               if (_currentLoc != null) ...[
                                 const SizedBox(width: 8),
-                                IgnorePointer(
-                                  ignoring: _dragRegistered,
-                                  child: AnimatedOpacity(
-                                    opacity: _dragRegistered ? 0 : 1,
-                                    duration: const Duration(milliseconds: 700),
-                                    curve: Curves.easeInOut,
-                                    child: FilledButton(
-                                      onPressed: _scanning
-                                          ? null
-                                          : _scanCurrentLoc,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: YeKe.rotom,
-                                        foregroundColor: YeKe.white,
-                                        disabledBackgroundColor: YeKe.dusky
-                                            .withValues(alpha: 0.5),
-                                        elevation: 4,
-                                        shadowColor: Colors.black54,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 9,
-                                        ),
-                                        textStyle: const TextStyle(
-                                          fontSize: 14,
-                                          fontFamily: 'Chelsea',
-                                        ),
-                                      ),
-                                      child: _scanning
-                                          ? const SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: YeKe.white,
-                                              ),
-                                            )
-                                          : const Text('Scan'),
+                                // Hide-on-move is parked: the peek doesn't move
+                                // with the map. To bring it back, wrap the
+                                // button in:
+                                //   IgnorePointer(
+                                //     ignoring: _dragRegistered,
+                                //     child: AnimatedOpacity(
+                                //       opacity: _dragRegistered ? 0 : 1,
+                                //       duration: const Duration(milliseconds: 700),
+                                //       curve: Curves.easeInOut,
+                                //       child: …,
+                                //     ),
+                                //   )
+                                FilledButton(
+                                  onPressed: _scanning ? null : _scanCurrentLoc,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: YeKe.rotom,
+                                    foregroundColor: YeKe.white,
+                                    disabledBackgroundColor: YeKe.dusky
+                                        .withValues(alpha: 0.5),
+                                    elevation: 4,
+                                    shadowColor: Colors.black54,
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 14,
+                                      fontFamily: 'Chelsea',
                                     ),
                                   ),
+                                  child: _scanning
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: YeKe.white,
+                                          ),
+                                        )
+                                      : const Text('Scan'),
                                 ),
                               ],
                               const SizedBox(width: 8),
@@ -1757,11 +1763,11 @@ class MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                             ],
                           ),
                         ),
-                      ],
-                    ),
-            ),
-            Positioned.fill(
-              child: _radarPanel(succinctHeight, fullRadarHeight),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),

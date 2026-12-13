@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:byakugan/services/geo.dart';
+import 'package:byakugan/widgets/bottom_peek_sheet.dart';
+import 'package:byakugan/widgets/busy_modal.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -39,6 +40,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(AgencyResolver.load());
     AccountLinkState.refresh();
     LocationState.permission.addListener(_onLocationChanged);
     LocationState.deviceLocationOn.addListener(_onLocationChanged);
@@ -155,14 +157,21 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
+    final busy = showBusyModal(context, label: 'Finding out');
+
     Position? pos;
     try {
-      pos = await Geolocator.getCurrentPosition();
+      pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
     } catch (_) {
       pos = null;
     }
     final fix = pos;
     if (fix == null) {
+      busy.close();
       _showToast('Could not get your location.');
       return;
     }
@@ -177,9 +186,12 @@ class _ChatScreenState extends State<ChatScreen> {
       fix.longitude,
     );
     if (agencies.isEmpty) {
+      busy.close();
       _showToast('Could not determine the agency for this location.');
       return;
     }
+
+    busy.close();
 
     if (!mounted) return;
     Navigator.of(context).push(
@@ -377,7 +389,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
                           const SizedBox(height: 16),
                           AskBar(
-                            hint: "Are the cops bothering you?",
+                            hint: "Write a scenario to find a law...",
                             onSubmit: _ask,
                           ),
                         ],
@@ -392,94 +404,65 @@ class _ChatScreenState extends State<ChatScreen> {
                     constraints: BoxConstraints(
                       maxWidth: isDesktop ? ContentWidth.chat : double.infinity,
                     ),
-                    child: DraggableScrollableSheet(
-                      minChildSize: 0.02,
-                      initialChildSize: 0.03,
-                      maxChildSize: 0.30,
-                      snap: true,
-                      builder: (context, scrollController) {
-                        return ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(12),
-                          ),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                    child: BottomPeekSheet(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Align(
+                            alignment: Alignment.centerRight,
                             child: Container(
+                              padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: YeKe.leather.withValues(alpha: 0.6),
-                                border: const Border(
-                                  top: BorderSide(color: Color(0x33FFFFFF)),
-                                ),
-                              ),
-                              child: ListView(
-                                controller: scrollController,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          boxShadow: [
-                                            BoxShadow(
-                                              blurRadius: 6,
-                                              offset: Offset(0, 6),
-                                              blurStyle: BlurStyle.inner,
-                                            ),
-                                          ],
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          color: YeKe.stand,
-                                        ),
-                                        child: Text(
-                                          "Urgent Mode",
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            color: Color(0xFF000000),
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          boxShadow: [
-                                            BoxShadow(
-                                              blurRadius: 6,
-                                              offset: Offset(0, 6),
-                                              blurStyle: BlurStyle.inner,
-                                            ),
-                                          ],
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          color: YeKe.rotom,
-                                        ),
-                                        child: Text(
-                                          "Voice Mode",
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            color: Color(0xFF000000),
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    blurRadius: 6,
+                                    offset: Offset(0, 6),
+                                    blurStyle: BlurStyle.inner,
                                   ),
                                 ],
+                                borderRadius: BorderRadius.circular(12),
+                                color: YeKe.stand,
+                              ),
+                              child: Text(
+                                "Urgent Mode",
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  color: Color(0xFF000000),
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),
-                        );
-                      },
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                boxShadow: [
+                                  BoxShadow(
+                                    blurRadius: 6,
+                                    offset: Offset(0, 6),
+                                    blurStyle: BlurStyle.inner,
+                                  ),
+                                ],
+                                borderRadius: BorderRadius.circular(12),
+                                color: YeKe.rotom,
+                              ),
+                              child: Text(
+                                "Voice Mode",
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  color: Color(0xFF000000),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
